@@ -33,7 +33,7 @@ if [[ -z "$USER_HOME" ]]; then
   exit 0
 fi
 
-SHARED_DIR="$USER_HOME/shared"
+SHARED_DIR="$USER_HOME/shared-dgx"
 CREDS="$USER_HOME/.smbcredentials"
 UID_NUM=$(id -u "$MOUNT_USER")
 GID_NUM=$(id -g "$MOUNT_USER")

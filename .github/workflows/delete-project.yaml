@@ -132,6 +132,7 @@ jobs:
         continue-on-error: true
         env:
           PROJECT_NAME: ${{ inputs.project_name }}
+          HOST_SSH_KEY: ${{ secrets.HOST_SSH_KEY }}
           SCRIPT: |
             set -euo pipefail
             DEST="${HOME}/git-miramar-labs-org/projects/${PROJECT_NAME}"
@@ -166,12 +167,16 @@ jobs:
               echo "Removed K3s images for ${PROJECT_NAME}"
             fi
         run: |
-          if [ ! -f ~/.ssh/id_ed25519 ]; then
-            echo "WARNING: no SSH key — skipping host cleanup" >&2
+          if [ -z "${HOST_SSH_KEY}" ]; then
+            echo "WARNING: HOST_SSH_KEY not set — skipping host cleanup" >&2
             exit 0
           fi
+          # Key lives only in this step's ssh-agent: never written to disk.
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null' EXIT
+          printf '%s\n' "${HOST_SSH_KEY}" | ssh-add -q -
           printf '%s' "${SCRIPT}" \
-            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
+            | ssh -o StrictHostKeyChecking=accept-new \
                 "${HOST_USER}@${HOST_ADDR:-localhost}" \
                 env PROJECT_NAME="${PROJECT_NAME}" bash
 

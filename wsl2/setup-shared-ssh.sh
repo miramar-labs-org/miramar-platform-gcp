@@ -2,11 +2,14 @@
 # setup-shared-ssh.sh — join the lab SSH mesh from inside a WSL2 distro.
 #
 # Usage (run as root):
-#   setup-shared-ssh.sh <DGX_HOST_IP> <USER> [DISTRO_NAME] [SSH_PORT] [WINDOWS_HOST]
+#   setup-shared-ssh.sh <DGX_HOST_IP> <USER> [DISTRO_NAME] [SSH_PORT] [WINDOWS_HOST] [AUTHORIZED_KEYS_FILE]
 #
-# Configures the post-boot DGX CIFS mount service, mounts once immediately,
-# then symlinks SSH files (config, known_hosts, authorized_keys, id_ed25519,
-# id_ed25519.pub) to the shared store. All machines share Spark's SSH identity.
+# Configures the post-boot DGX CIFS mount service (//DGX/shared → ~/shared-dgx)
+# and mounts once immediately. SSH is per-machine: the distro gets its own
+# ed25519 identity and a local ~/.ssh. Nothing SSH-related is read from or
+# written to the shared folder. Public keys listed in AUTHORIZED_KEYS_FILE are
+# added to ~/.ssh/authorized_keys. Prints the distro's public key and the
+# wsl2-<DISTRO_NAME> alias for the operator to add on the machines that need them.
 # Idempotent: safe to run multiple times.
 
 set -euo pipefail
@@ -15,12 +18,13 @@ DGX_HOST_IP="${1:-}"
 MOUNT_USER="${2:-${SUDO_USER:-$USER}}"
 DISTRO_NAME="${3:-$(cat /etc/wsl2-distro-name 2>/dev/null || true)}"
 SSH_PORT="${4:-2222}"
-WIN_HOSTNAME="${5:-}" # Windows host for SSH config HostName (e.g. msi.local or IP)
+WIN_HOSTNAME="${5:-}"         # Windows host for SSH config HostName (e.g. msi.local or IP)
+AUTHORIZED_KEYS_FILE="${6:-}" # public keys allowed to log in to this distro
 
 USER_HOME=$(getent passwd "$MOUNT_USER" | cut -d: -f6)
 CREDS="$USER_HOME/.smbcredentials"
 SSH_DIR="$USER_HOME/.ssh"
-SHARED_DIR="$USER_HOME/shared"
+SHARED_DIR="$USER_HOME/shared-dgx"
 MOUNT_CONF=/etc/mount-dgx-shared.conf
 MOUNT_HELPER=/usr/local/sbin/mount-dgx-shared.sh
 
@@ -117,37 +121,71 @@ else
   warn "$MOUNT_HELPER is not installed"
 fi
 
-# ─── 4. Symlink SSH files to the shared store ────────────────────────────────
+# ─── 4. Per-distro SSH identity (local ~/.ssh only) ──────────────────────────
 
-log "Symlinking $SSH_DIR files to $SHARED_DIR/ssh/..."
-for f in config known_hosts authorized_keys id_ed25519 id_ed25519.pub; do
-  target="$SHARED_DIR/ssh/$f"
+# Older provisions symlinked ~/.ssh/* into the shared store. Turn readable
+# links into local copies and drop dangling ones; never write back to the share.
+for f in config known_hosts authorized_keys; do
   link="$SSH_DIR/$f"
-  if [[ ! -e "$target" ]]; then
-    warn "$target not found in shared store — skipping $f"
-    continue
-  fi
   if [[ -L "$link" ]]; then
-    log "$f: already a symlink — skipping"
-  elif [[ -f "$link" ]]; then
-    mv "$link" "${link}.bak"
-    log "$f: backed up → ${link}.bak"
-    ln -sf "$target" "$link"
-    log "$f: symlinked"
-  else
-    ln -sf "$target" "$link"
-    log "$f: symlinked"
+    if [[ -e "$link" ]]; then
+      cp -L "$link" "$link.new"
+      mv -f "$link.new" "$link"
+      log "$f: replaced shared-store symlink with a local copy"
+    else
+      rm -f "$link"
+      log "$f: removed dangling shared-store symlink"
+    fi
   fi
 done
-chown -h "$MOUNT_USER:$MOUNT_USER" \
-  "$SSH_DIR/config" "$SSH_DIR/known_hosts" "$SSH_DIR/authorized_keys" \
-  "$SSH_DIR/id_ed25519" "$SSH_DIR/id_ed25519.pub" 2>/dev/null || true
 
-# ─── 5. Add wsl2-<DISTRO_NAME> host block to shared config ───────────────────
+KEY="$SSH_DIR/id_ed25519"
+if [[ -L "$KEY" || -L "$KEY.pub" ]]; then
+  rm -f "$KEY" "$KEY.pub"
+  log "id_ed25519: removed shared-identity symlinks"
+fi
+if [[ ! -f "$KEY" ]]; then
+  KEY_COMMENT="${MOUNT_USER}@wsl-${DISTRO_NAME:-$(hostname)}-$(date +%F)"
+  ssh-keygen -q -t ed25519 -N '' -C "$KEY_COMMENT" -f "$KEY"
+  log "id_ed25519: generated $KEY_COMMENT"
+else
+  log "id_ed25519: keeping existing local key"
+fi
+
+touch "$SSH_DIR/authorized_keys"
+if [[ -n "$AUTHORIZED_KEYS_FILE" ]]; then
+  if [[ -f "$AUTHORIZED_KEYS_FILE" ]]; then
+    added=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      [[ "$line" =~ ^(ssh-|ecdsa-|sk-) ]] || continue
+      key_blob=$(awk '{print $2}' <<<"$line")
+      if ! grep -qF "$key_blob" "$SSH_DIR/authorized_keys"; then
+        printf '%s\n' "$line" >>"$SSH_DIR/authorized_keys"
+        added=$((added + 1))
+      fi
+    done <"$AUTHORIZED_KEYS_FILE"
+    log "authorized_keys: added $added key(s) from $AUTHORIZED_KEYS_FILE"
+  else
+    warn "$AUTHORIZED_KEYS_FILE not found — authorized_keys left unchanged"
+  fi
+elif [[ ! -s "$SSH_DIR/authorized_keys" ]]; then
+  warn "authorized_keys is empty and no AUTHORIZED_KEYS_FILE given — nothing can SSH in yet"
+fi
+
+chown -R "$MOUNT_USER:$MOUNT_USER" "$SSH_DIR"
+chmod 700 "$SSH_DIR"
+find "$SSH_DIR" -maxdepth 1 -type f ! -name '*.pub' -exec chmod 600 {} +
+chmod 644 "$KEY.pub"
+
+# ─── 5. Print what the operator must add elsewhere ───────────────────────────
+
+echo
+log "This distro's public key — add it to authorized_keys on each machine it must reach (e.g. the DGX):"
+cat "$KEY.pub"
 
 if [[ -n "$DISTRO_NAME" ]]; then
   ALIAS="wsl2-${DISTRO_NAME}"
-  CONFIG="$SSH_DIR/config"
   if [[ -z "$WIN_HOSTNAME" ]]; then
     WIN_HOST=$(/mnt/c/Windows/System32/cmd.exe /c hostname 2>/dev/null | tr -d '\r\n' | tr '[:upper:]' '[:lower:]' || true)
     if [[ -n "$WIN_HOST" ]]; then
@@ -158,36 +196,13 @@ if [[ -n "$DISTRO_NAME" ]]; then
   fi
 
   if [[ -n "$WIN_HOSTNAME" ]]; then
-    if [[ -f "$CONFIG" ]]; then
-      if grep -q "^Host $ALIAS" "$CONFIG" 2>/dev/null; then
-        awk -v alias="$ALIAS" '
-          $1 == "Host" && $2 == alias { skip = 1; next }
-          $1 == "Host" { skip = 0 }
-          !skip { print }
-        ' "$CONFIG" >/tmp/ssh-config.new
-        cat /tmp/ssh-config.new >"$CONFIG"
-        rm -f /tmp/ssh-config.new
-        log "$ALIAS existing config block removed"
-      fi
-      awk '
-        { lines[NR] = $0 }
-        $0 !~ /^[[:space:]]*$/ { last = NR }
-        END {
-          for (i = 1; i <= last; i++) {
-            print lines[i]
-          }
-        }
-      ' "$CONFIG" >/tmp/ssh-config.new
-      cat /tmp/ssh-config.new >"$CONFIG"
-      rm -f /tmp/ssh-config.new
-
-      if [[ -s "$CONFIG" ]]; then
-        printf '\n' >>"$CONFIG"
-      fi
-      printf 'Host %s\n    HostName %s\n    User %s\n    IdentityFile %s/.ssh/id_ed25519\n    IdentitiesOnly yes\n    ProxyCommand ssh -q -i %s/.ssh/id_ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new %s@%s "wsl -d %s --user root --exec /bin/bash -lc \\"/usr/local/sbin/mount-dgx-shared.sh >/dev/null 2>&1 || true; exec /usr/sbin/sshd -i -e\\""\n' \
-        "$ALIAS" "$ALIAS" "$MOUNT_USER" "$USER_HOME" "$USER_HOME" "$MOUNT_USER" "$WIN_HOSTNAME" "$DISTRO_NAME" >>"$CONFIG"
-      log "$ALIAS added to config (on-demand via $WIN_HOSTNAME wsl.exe) — written directly to shared store via CIFS"
-    fi
+    # The alias lives in the *client's* ~/.ssh/config (e.g. the DGX), and uses
+    # the client's own key, which must be in this distro's authorized_keys and
+    # in the Windows host's authorized_keys.
+    echo
+    log "$ALIAS alias — add to ~/.ssh/config on each client that should reach this distro:"
+    printf 'Host %s\n    HostName %s\n    User %s\n    IdentityFile ~/.ssh/id_ed25519\n    IdentitiesOnly yes\n    ProxyCommand ssh -q -i ~/.ssh/id_ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new %s@%s "wsl -d %s --user root --exec /bin/bash -lc \\"/usr/local/sbin/mount-dgx-shared.sh >/dev/null 2>&1 || true; exec /usr/sbin/sshd -i -e\\""\n' \
+      "$ALIAS" "$ALIAS" "$MOUNT_USER" "$MOUNT_USER" "$WIN_HOSTNAME" "$DISTRO_NAME"
   fi
 fi
 
