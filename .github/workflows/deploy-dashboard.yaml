@@ -60,19 +60,15 @@ jobs:
           client-id: ${{ secrets.AUTOMATION_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}
           owner: miramar-labs-org
-      - name: Export App token
-        env:
-          TOKEN: ${{ steps.app-token.outputs.token }}
-        run: echo "GH_APP_TOKEN=${TOKEN}" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Generate dashboard HTML
+        # Tokens reach the script via step env only (never ${{ }} in run:, PR #102)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ADMIN_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           mkdir -p /tmp/pages
-          GH_TOKEN="${GITHUB_TOKEN}" \
-          GH_ADMIN_TOKEN="${{ steps.app-token.outputs.token }}" \
           bash scripts/dashboard/generate-dashboard.sh \
             --org miramar-labs-org \
             --output /tmp/pages/index.html
@@ -80,11 +76,29 @@ jobs:
       # The page is world-readable. A token baked into it (DASHBOARD_DISPATCH_TOKEN)
       # was the entry point of the Nov 2026 account compromise — fail closed.
       - name: Refuse to publish credentials
+        # Scans every file in the artifact. Matches are not echoed (-l only),
+        # so a leaked value never lands in the public run log either.
         run: |
-          if grep -nE '(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}' /tmp/pages/index.html; then
-            echo "::error::GitHub token found in dashboard HTML — refusing to publish"
-            exit 1
-          fi
+          patterns=(
+            '(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}'   # GitHub tokens
+            '-----BEGIN [A-Z ]*PRIVATE KEY-----'           # PEM private keys
+            '"private_key_id"'                             # GCP SA key JSON
+            'AIza[0-9A-Za-z_-]{35}'                        # Google API keys
+            'xox[abprs]-[A-Za-z0-9-]{10,}'                 # Slack tokens
+            'hooks\.slack\.com/services/'                  # Slack webhooks
+            'nvapi-[A-Za-z0-9_-]{20,}'                     # NVIDIA API keys
+            'hf_[A-Za-z0-9]{30,}'                          # Hugging Face tokens
+            '(^|[^0-9.])(10(\.[0-9]{1,3}){3}|(192\.168|172\.(1[6-9]|2[0-9]|3[01]))(\.[0-9]{1,3}){2})([^0-9.]|$)'  # RFC1918
+            '(^|[^0-9.])100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\.[0-9]{1,3}){2}([^0-9.]|$)'  # Tailscale CGNAT
+          )
+          fail=0
+          for p in "${patterns[@]}"; do
+            if files=$(grep -rlE -e "$p" /tmp/pages); then
+              echo "::error::credential/host pattern '${p}' found in: ${files}"
+              fail=1
+            fi
+          done
+          [[ $fail -eq 0 ]] || { echo "::error::refusing to publish"; exit 1; }
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1

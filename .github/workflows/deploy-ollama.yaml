@@ -31,8 +31,26 @@ jobs:
   deploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
     timeout-minutes: 360
+    # Free-text inputs reach scripts only through env, never ${{ }} in run:
+    # (expression injection on a host-trusted self-hosted runner).
+    env:
+      MODEL_IN: ${{ inputs.model }}
+      CONTEXT_LENGTH_IN: ${{ inputs.context_length }}
 
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$MODEL_IN" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$ ]]; then
+            echo "::error::model must match ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\$ (an Ollama tag)"
+            exit 1
+          fi
+          if [[ -n "$CONTEXT_LENGTH_IN" && ! "$CONTEXT_LENGTH_IN" =~ ^[0-9]{1,7}$ ]]; then
+            echo "::error::context_length must be an integer"
+            exit 1
+          fi
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -152,10 +170,10 @@ jobs:
           set -euo pipefail
           GH_TOKEN="${GH_APP_TOKEN}" gh api \
             -X PATCH "repos/${GITHUB_REPOSITORY}/actions/variables/${STATE_MODEL_VAR}" \
-            -f value="${{ inputs.model }}" 2>/dev/null || \
+            -f value="${MODEL_IN}" 2>/dev/null || \
           GH_TOKEN="${GH_APP_TOKEN}" gh api \
             -X POST "repos/${GITHUB_REPOSITORY}/actions/variables" \
-            -f name="${STATE_MODEL_VAR}" -f value="${{ inputs.model }}"
+            -f name="${STATE_MODEL_VAR}" -f value="${MODEL_IN}"
 
       - name: Record Ollama VRAM usage
         if: success()
@@ -192,7 +210,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
-            echo "| Model | \`${{ inputs.model }}\` |"
+            echo "| Model | \`${MODEL_IN}\` |"
             echo "| Host | \`${HOST_IP}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
