@@ -77,7 +77,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -86,7 +86,7 @@ jobs:
 
       - name: Stop port-forward service
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             'systemctl --user disable --now nsight-portfwd.service 2>/dev/null || true'
 

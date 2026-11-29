@@ -98,6 +98,34 @@ loose="$(git grep -InE '(password|passwd|secret|api[_-]?key|access[_-]?token)[[:
 
 # ----------------------------------------------------------------
 echo
+echo "3b) Insecure fetch / SSH patterns in tracked scripts + workflows"
+code_files="$(git ls-files | grep -E '\.(sh|zsh|bash|ya?ml)$|Dockerfile' | grep -vE '^docs/|repo-security-check\.sh$')"
+ins=0
+# shellcheck disable=SC2086
+hk="$(git grep -nIE 'StrictHostKeyChecking[= ]no|UserKnownHostsFile=/dev/null' -- $code_files 2>/dev/null)"
+[[ -n "$hk" ]] && {
+  red "SSH host-key checking disabled (use StrictHostKeyChecking=accept-new):"
+  echo "$hk" | sed 's/^/           /'
+  ins=1
+}
+# shellcheck disable=SC2086
+pipe="$(git grep -nIE 'curl[^|#]*raw\.githubusercontent\.com/[^|#]*/(main|master)/[^|#]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh' -- $code_files 2>/dev/null)"
+[[ -n "$pipe" ]] && {
+  red "unpinned branch script piped into a shell (pin a release + verify checksum):"
+  echo "$pipe" | sed 's/^/           /'
+  ins=1
+}
+# shellcheck disable=SC2086
+bill="$(git grep -nIE '[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}' -- $code_files 2>/dev/null)"
+[[ -n "$bill" ]] && {
+  red "GCP billing account ID committed (pass via env instead):"
+  echo "$bill" | sed 's/^/           /'
+  ins=1
+}
+[[ "$ins" -eq 0 ]] && grn "no disabled host-key checks, unpinned curl|sh, or billing IDs."
+
+# ----------------------------------------------------------------
+echo
 echo "4) Sensitive files that EVER existed in history"
 sub "(secrets removed from HEAD still live in old commits unless history was purged)"
 histpat='\.env$|\.pem$|\.key$|id_rsa|\.tfstate|service[-_]?account.*\.json|credentials.*\.json|-sa\.json|\.p12$|\.pfx$'

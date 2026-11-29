@@ -64,7 +64,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -73,7 +73,7 @@ jobs:
 
       - name: Prepare MLflow data directories on host
         run: |
-          ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST_IP}" "
+          ssh -o StrictHostKeyChecking=accept-new "${HOST_USER}@${HOST_IP}" "
             mkdir -p /home/${HOST_USER}/shared/mlflow/minio
             chmod 777 /home/${HOST_USER}/shared/mlflow/minio || true
           "

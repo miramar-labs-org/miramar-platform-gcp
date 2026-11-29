@@ -97,28 +97,28 @@ jobs:
 
       - name: Stop existing port-forward service (frees port for restart)
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}" \
             'systemctl --user stop openwebui-portfwd.service 2>/dev/null || true'
 
       - name: Check port 8084 availability
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}" \
             'ss -tlnp | grep -q ":8084 " && echo "ERROR: port 8084 is in use by another process" && exit 1 || echo "Port 8084 is free"'
 
       - name: Install port-forward service on host
         run: |
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             dgx/systemd/openwebui-portfwd.service \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}:~/.config/systemd/user/openwebui-portfwd.service"
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}" \
             'systemctl --user daemon-reload && systemctl --user enable --now openwebui-portfwd.service'
 
       - name: Verify port-forward service
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}" \
             'systemctl --user is-active openwebui-portfwd.service'
 
@@ -220,28 +220,28 @@ jobs:
 
       - name: Stop existing port-forward service (frees port for restart)
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}" \
             'systemctl --user stop openwebui-portfwd.service 2>/dev/null || true'
 
       - name: Check port 8084 availability
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}" \
             'ss -tlnp | grep -q ":8084 " && echo "ERROR: port 8084 is in use by another process" && exit 1 || echo "Port 8084 is free"'
 
       - name: Install port-forward service on host
         run: |
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             dgx/systemd/openwebui-portfwd.service \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}:~/.config/systemd/user/openwebui-portfwd.service"
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}" \
             'systemctl --user daemon-reload && systemctl --user enable --now openwebui-portfwd.service'
 
       - name: Verify port-forward service
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}" \
             'systemctl --user is-active openwebui-portfwd.service'
 

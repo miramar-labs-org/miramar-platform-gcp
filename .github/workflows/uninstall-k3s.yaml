@@ -89,7 +89,7 @@ jobs:
             fi
             echo "==> verified: k3s is not running."
         run: |
-          printf '%s' "$SCRIPT" | ssh -o StrictHostKeyChecking=no \
+          printf '%s' "$SCRIPT" | ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" "bash -s"
 
       - name: Clear k3s active state

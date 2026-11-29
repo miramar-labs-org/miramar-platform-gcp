@@ -30,7 +30,9 @@ PROJECT_ID="miramar-platform"
 PARENT_TYPE=""
 PARENT_ID=""
 
-BILLING_ACCOUNT_ID="013748-719993-DAB64D"
+# Not committed (public repo). Pass it in: BILLING_ACCOUNT_ID=XXXXXX-XXXXXX-XXXXXX zsh ./gcp/bootstrap-...
+# Find it with: gcloud billing accounts list
+BILLING_ACCOUNT_ID="${BILLING_ACCOUNT_ID:-}"
 
 BUDGET_NAME="Miramar Kubernetes Free Tier Guardrail"
 BUDGET_AMOUNT_USD="50"

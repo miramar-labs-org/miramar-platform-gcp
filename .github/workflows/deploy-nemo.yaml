@@ -81,7 +81,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -155,7 +155,7 @@ jobs:
       - name: Prepare NeMo data directories on host
         run: |
           NEMO_DATA="/home/${HOST_USER}/shared/nemo"
-          ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST_IP}" "
+          ssh -o StrictHostKeyChecking=accept-new "${HOST_USER}@${HOST_IP}" "
             mkdir -p ${NEMO_DATA}/{customizerdb,entity-storedb,evaluatordb,jobsdb,postgresql,datastore,models,job-storage}
             chmod -R 777 ${NEMO_DATA} || true
           "

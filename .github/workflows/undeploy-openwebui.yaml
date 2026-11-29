@@ -63,7 +63,7 @@ jobs:
 
       - name: Stop port-forward service
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}" \
             'systemctl --user disable --now openwebui-portfwd.service 2>/dev/null || true'
 
@@ -129,7 +129,7 @@ jobs:
 
       - name: Stop port-forward service
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${{ vars.AGX_HOST_USER }}@${{ vars.AGX_HOST_IP }}" \
             'systemctl --user disable --now openwebui-portfwd.service 2>/dev/null || true'
 

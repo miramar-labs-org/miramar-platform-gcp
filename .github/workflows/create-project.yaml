@@ -499,7 +499,7 @@ jobs:
             exit 0
           fi
           printf '%s' "${SCRIPT}" \
-            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
                 "${HOST_USER}@localhost" \
                 env PROJECT_NAME="${PROJECT_NAME}" bash
 
@@ -908,7 +908,7 @@ jobs:
             exit 0
           fi
           printf '%s' "${SCRIPT}" \
-            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
                 "${HOST_USER}@localhost" \
                 env PROJECT_NAME="${PROJECT_NAME}" bash
 

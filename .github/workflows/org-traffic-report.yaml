@@ -41,7 +41,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${{ vars.DGX_HOST_USER }}@${{ vars.DGX_HOST_IP }}:/home/${{ vars.DGX_HOST_USER }}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 

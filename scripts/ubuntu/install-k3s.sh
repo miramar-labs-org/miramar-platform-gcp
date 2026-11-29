@@ -29,7 +29,19 @@ if command -v helm &>/dev/null; then
   log "helm already installed: $(helm version --short)"
 else
   log "Installing helm..."
-  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  # Pinned + checksum-verified release tarball (same pin as mlabs-runner/Dockerfile).
+  HELM_VERSION=v3.22.1
+  case "$(uname -m)" in
+  x86_64) helm_arch=amd64 helm_sha=896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea ;;
+  aarch64 | arm64) helm_arch=arm64 helm_sha=4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d ;;
+  *) echo "unsupported arch for helm: $(uname -m)" >&2 && exit 1 ;;
+  esac
+  helm_tmp="$(mktemp -d)"
+  curl -fsSLo "${helm_tmp}/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-${helm_arch}.tar.gz"
+  echo "${helm_sha}  ${helm_tmp}/helm.tgz" | sha256sum -c -
+  tar -xzf "${helm_tmp}/helm.tgz" -C "${helm_tmp}"
+  sudo install -m 0755 "${helm_tmp}/linux-${helm_arch}/helm" /usr/local/bin/helm
+  rm -rf "${helm_tmp}"
   log "helm installed: $(helm version --short)"
 fi
 
