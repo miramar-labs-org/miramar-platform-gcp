@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # check() evals its single-quoted expressions on purpose
 # Regression test: generate-dashboard.sh must treat GitHub API values as untrusted.
 #   1. HTML in repo descriptions / variables is escaped (public Pages page — stored XSS).
 #   2. Numeric variables cannot run code via bash arithmetic (x='OUTPUT[$(cmd)]'; $((x))).
@@ -33,7 +34,6 @@ EOF
 chmod +x "$work/bin/gh"
 
 fail=0
-# shellcheck disable=SC2016  # check() evals its expressions; single quotes are deliberate
 check() {
   if eval "$2"; then echo "PASS: $1"; else
     echo "FAIL: $1"
