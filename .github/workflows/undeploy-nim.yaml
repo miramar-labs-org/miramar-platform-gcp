@@ -26,6 +26,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_NIM_NAME: ${{ inputs.nim_name }}
+  IN_NIM_ORG: ${{ inputs.nim_org }}
+
 jobs:
   undeploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -108,5 +114,5 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
-            echo "| NIM | \`${{ inputs.nim_org }}/${{ inputs.nim_name }}\` |"
+            echo "| NIM | \`${IN_NIM_ORG}/${IN_NIM_NAME}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

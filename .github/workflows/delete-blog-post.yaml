@@ -17,12 +17,27 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_POST_FILENAME: ${{ inputs.post_filename }}
+
 jobs:
   delete:
     runs-on: [self-hosted, dgx]
     environment: provision
     timeout-minutes: 5
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=0
+          if [[ ! "${IN_POST_FILENAME}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Za-z0-9_-][A-Za-z0-9._-]*\.(md|markdown)$ ]]; then
+            echo "::error::invalid post_filename (YYYY-MM-DD-slug.md|.markdown)"; bad=1
+          fi
+          exit "$bad"
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -41,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           BLOG_REPO="miramar-labs-org/miramar-labs-org.github.io"
-          FILENAME="${{ inputs.post_filename }}"
+          FILENAME="${IN_POST_FILENAME}"
           POST_PATH="_posts/${FILENAME}"
 
           # Derive slug: strip leading date (YYYY-MM-DD-) and extension
@@ -94,7 +109,7 @@ jobs:
           {
             echo "## Blog Post Deleted"
             echo ""
-            echo "**File:** \`_posts/${{ inputs.post_filename }}\`"
+            echo "**File:** \`_posts/${IN_POST_FILENAME}\`"
             echo ""
             echo "GitHub Pages will rebuild within ~60 seconds."
             echo ""

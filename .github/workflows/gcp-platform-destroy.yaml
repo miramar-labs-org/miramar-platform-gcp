@@ -35,6 +35,9 @@ permissions:
   id-token: write
 
 env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_CONFIRM_PROJECT: ${{ inputs.confirm_project }}
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GCP_REGION: ${{ vars.GCP_REGION }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME }}
@@ -60,8 +63,8 @@ jobs:
         run: echo "GH_APP_TOKEN=${TOKEN}" >> "$GITHUB_ENV"
       - name: Validate confirmation
         run: |
-          if [ "${{ inputs.confirm_project }}" != "$PROJECT_ID" ]; then
-            echo "::error::Project name mismatch. Expected '$PROJECT_ID', got '${{ inputs.confirm_project }}'."
+          if [ "${IN_CONFIRM_PROJECT}" != "$PROJECT_ID" ]; then
+            echo "::error::Project name mismatch. Expected '$PROJECT_ID', got '${IN_CONFIRM_PROJECT}'."
             exit 1
           fi
           if [ "${{ inputs.i_confirm }}" != "true" ]; then

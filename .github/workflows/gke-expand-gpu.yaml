@@ -33,6 +33,12 @@ permissions:
   id-token: write
 
 env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_GPU_TYPE: ${{ inputs.gpu_type }}
+  IN_MACHINE_TYPE: ${{ inputs.machine_type }}
+  IN_NAMESPACE: ${{ inputs.namespace }}
+  IN_SPOT: ${{ inputs.spot }}
   GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME }}
   GKE_ZONE: ${{ vars.GKE_ZONE }}
@@ -42,6 +48,25 @@ jobs:
   expand:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=0
+          if [[ ! "${IN_NAMESPACE}" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]]; then
+            echo "::error::invalid namespace (DNS-1123 label)"; bad=1
+          fi
+          if [[ ! "${IN_MACHINE_TYPE}" =~ ^[a-z0-9-]{1,63}$ ]]; then
+            echo "::error::invalid machine_type"; bad=1
+          fi
+          if [[ ! "${IN_GPU_TYPE}" =~ ^[a-z0-9-]{1,63}$ ]]; then
+            echo "::error::invalid gpu_type"; bad=1
+          fi
+          if [[ ! "${IN_SPOT}" =~ ^(true|false)$ ]]; then
+            echo "::error::invalid spot (true|false)"; bad=1
+          fi
+          exit "$bad"
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -74,14 +99,14 @@ jobs:
 
       - name: Save current namespace quota to GCS
         run: |
-          STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/quota-${{ inputs.namespace }}.json"
+          STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/quota-${IN_NAMESPACE}.json"
           if gcloud storage ls "$STATE_PATH" > /dev/null 2>&1; then
             echo "::notice::Quota snapshot already exists — skipping save (already expanded)"
-          elif ! kubectl get namespace "${{ inputs.namespace }}" > /dev/null 2>&1; then
-            echo "::notice::Namespace ${{ inputs.namespace }} does not exist yet — skipping quota snapshot (namespace will be created by deploy)"
+          elif ! kubectl get namespace "${IN_NAMESPACE}" > /dev/null 2>&1; then
+            echo "::notice::Namespace ${IN_NAMESPACE} does not exist yet — skipping quota snapshot (namespace will be created by deploy)"
           else
             kubectl get resourcequota namespace-quota \
-              -n "${{ inputs.namespace }}" \
+              -n "${IN_NAMESPACE}" \
               -o json > /tmp/quota-backup.json
             gcloud storage cp /tmp/quota-backup.json "$STATE_PATH"
             echo "::notice::Quota snapshot saved to $STATE_PATH"
@@ -96,9 +121,9 @@ jobs:
           terraform init -backend-config="bucket=$CLUSTER_STATE_BUCKET"
           terraform apply -auto-approve \
             -var-file=gpu.tfvars \
-            -var="gpu_machine_type=${{ inputs.machine_type }}" \
-            -var="gpu_type=${{ inputs.gpu_type }}" \
-            -var="spot=${{ inputs.spot }}"
+            -var="gpu_machine_type=${IN_MACHINE_TYPE}" \
+            -var="gpu_type=${IN_GPU_TYPE}" \
+            -var="spot=${IN_SPOT}"
 
       - name: Install NVIDIA device plugin
         run: |
@@ -122,7 +147,7 @@ jobs:
           kind: ResourceQuota
           metadata:
             name: namespace-quota
-            namespace: ${{ inputs.namespace }}
+            namespace: ${IN_NAMESPACE}
           spec:
             hard:
               requests.cpu: "1"
@@ -163,7 +188,7 @@ jobs:
 
           echo ""
           echo "==> Checking whether failure was due to zone capacity exhaustion..."
-          GPU_INPUT="${{ inputs.gpu_type }}"
+          GPU_INPUT="${IN_GPU_TYPE}"
           REGION="${GKE_ZONE%-*}"
           if gcloud container operations list \
               --project "$GCP_PROJECT_ID" \
@@ -196,8 +221,8 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| GPU pool | \`gpu-pool\` |"
-            echo "| Machine | \`${{ inputs.machine_type }}\` + \`${{ inputs.gpu_type }}\` (spot: ${{ inputs.spot }}) |"
-            echo "| Namespace | \`${{ inputs.namespace }}\` |"
+            echo "| Machine | \`${IN_MACHINE_TYPE}\` + \`${IN_GPU_TYPE}\` (spot: ${IN_SPOT}) |"
+            echo "| Namespace | \`${IN_NAMESPACE}\` |"
             echo ""
             echo "> Run **GKE Restore GPU** when done to remove the GPU pool and restore quota."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -216,4 +241,4 @@ jobs:
               -f name="${1}" -f value="${2}"
           }
           upsert_org_var GKE_GPU_POOL_ACTIVE "true"
-          upsert_org_var GKE_GPU_TYPE "${{ inputs.gpu_type }}"
+          upsert_org_var GKE_GPU_TYPE "${IN_GPU_TYPE}"

@@ -30,11 +30,30 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_CONSUMER_DB: ${{ inputs.consumer_db }}
+  IN_CONSUMER_USER: ${{ inputs.consumer_user }}
+
 jobs:
   deploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
     timeout-minutes: 15
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=0
+          if [[ -n "${IN_CONSUMER_DB}" && ! "${IN_CONSUMER_DB}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]; then
+            echo "::error::invalid consumer_db (SQL identifier)"; bad=1
+          fi
+          if [[ -n "${IN_CONSUMER_USER}" && ! "${IN_CONSUMER_USER}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]; then
+            echo "::error::invalid consumer_user (SQL identifier)"; bad=1
+          fi
+          exit "$bad"
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -90,8 +109,8 @@ jobs:
       - name: Deploy Postgres
         run: |
           POSTGRES_DATA_DIR="/home/${HOST_USER}/shared/postgres-data" \
-          POSTGRES_CONSUMER_DB="${{ inputs.consumer_db }}" \
-          POSTGRES_CONSUMER_USER="${{ inputs.consumer_user }}" \
+          POSTGRES_CONSUMER_DB="${IN_CONSUMER_DB}" \
+          POSTGRES_CONSUMER_USER="${IN_CONSUMER_USER}" \
           bash dgx/k3s/postgres/integrate-postgres.sh | tee /tmp/integrate-postgres.log
 
       - name: Publish DATABASE_URL to step summary

@@ -41,6 +41,11 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_CHART_VERSION: ${{ inputs.chart_version }}
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -100,7 +105,7 @@ jobs:
         run: |
           rm -rf /tmp/nsight-chart && mkdir -p /tmp/nsight-chart
           helm pull nvidia-devtools/nsight-operator \
-            --version "${{ inputs.chart_version }}" \
+            --version "${IN_CHART_VERSION}" \
             --untar --untardir /tmp/nsight-chart
           find /tmp/nsight-chart -path '*/crds/*.yaml' -print0 \
             | xargs -0 -r -I{} kubectl apply --server-side --force-conflicts -f {}
@@ -122,7 +127,7 @@ jobs:
             --wait \
             --namespace nsight-operator \
             --create-namespace \
-            --version "${{ inputs.chart_version }}" \
+            --version "${IN_CHART_VERSION}" \
             -f gke/nsight/values.yaml \
             --timeout 10m \
             nsight-operator \
@@ -190,7 +195,7 @@ jobs:
             echo "|---|---|"
             echo "| Cluster | \`${{ vars.GKE_CLUSTER_NAME }}\` |"
             echo "| Zone | \`${{ vars.GKE_ZONE }}\` |"
-            echo "| Chart version | \`${{ inputs.chart_version }}\` |"
+            echo "| Chart version | \`${IN_CHART_VERSION}\` |"
             echo "| Namespace | \`nsight-operator\` |"
             echo "| Pods | \`${POD_COUNT}\` |"
             echo "| APE fixup webhook ready | \`${APE_WEBHOOK:-0}\` |"
