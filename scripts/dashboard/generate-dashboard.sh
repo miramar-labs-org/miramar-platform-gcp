@@ -42,6 +42,22 @@ done
 
 ADMIN_TOKEN="${GH_ADMIN_TOKEN:-$GH_TOKEN}"
 
+# The output is a world-readable page. Every value that comes from the GitHub
+# API (repo descriptions, variables set from free-text workflow inputs) is
+# untrusted: HTML-escape it before it touches the page.
+esc() {
+  local s="$1"
+  s="${s//&/\&amp;}"
+  s="${s//</\&lt;}"
+  s="${s//>/\&gt;}"
+  s="${s//\"/\&quot;}"
+  s="${s//\'/\&#39;}"
+  printf '%s' "$s"
+}
+# Bash arithmetic evaluates command substitutions hidden in a variable's value
+# (x='a[$(cmd)]'; $((x)) runs cmd), so numeric inputs must be digits only.
+to_int() { [[ "$1" =~ ^[0-9]+$ ]] && printf '%s' "$1" || printf '0'; }
+
 mkdir -p "$(dirname "$OUTPUT")"
 
 echo "==> Fetching public repos for ${ORG} ..."
@@ -57,17 +73,18 @@ ROWS=""
 DGX_VLLM_TOTAL_GB=0
 DGX_TRITON_TOTAL_GB=0
 while IFS= read -r repo_json; do
-  name=$(echo "$repo_json" | jq -r '.name')
-  url=$(echo "$repo_json" | jq -r '.html_url')
+  name=$(esc "$(echo "$repo_json" | jq -r '.name')")
+  url=$(esc "$(echo "$repo_json" | jq -r '.html_url')")
   type=$(echo "$repo_json" | jq -r '.topics | if index("miramar-ft-eval") then "ft-eval" elif index("miramar-kfp-ft-eval") then "ft-eval" elif index("miramar-sequence-classify") then "sequence-classify" elif index("miramar-kfp-rag") then "kfp-rag" elif index("miramar-kfp-eval") then "kfp-eval" elif index("miramar-kfp-nemo-curator") then "kfp-nemo-curator" elif index("miramar-kfp") then "kfp" elif index("miramar-nemo-ft-eval") then "nemo-ft-eval" elif index("miramar-nemo") then "nemo" elif index("miramar-serving-triton-vllm") then "serving-triton-vllm" elif index("miramar-serving-triton-trtllm") then "serving-triton-trtllm" elif index("miramar-serving-vllm") then "serving-vllm" elif index("miramar-llm-serving-vllm") then "serving-vllm" elif index("miramar-serving-llm-nim") then "serving-llm-nim" elif index("miramar-serving-nim") then "serving-nim" elif index("miramar-serving-trt-fp8") then "serving-trt-fp8" elif index("miramar-serving-trt-engine") then "serving-trt-engine" elif index("miramar-default") then "default" else "other" end')
-  desc=$(echo "$repo_json" | jq -r '.description // ""')
+  desc=$(esc "$(echo "$repo_json" | jq -r '.description // ""')")
   # --- Host affinity (PROJECT_HOST repo variable, set by Create Project workflow) ---
   # gh api outputs the 404 JSON body to stdout on error, so capture raw JSON and
   # extract with jq separately to avoid concatenating error body with the fallback.
   host_json=$(GH_TOKEN="$ADMIN_TOKEN" gh api \
     "repos/${ORG}/${name}/actions/variables/PROJECT_HOST" 2>/dev/null) || host_json="{}"
   host=$(printf '%s' "$host_json" | jq -r '.value // empty')
-  [[ -z "$host" || "$host" == "null" ]] && host="dgx"
+  # Allowlist: host lands in a class attribute and in badge text.
+  [[ "$host" =~ ^(dgx|agx|gke|wsl2)$ ]] || host="dgx"
   host_html="<span class=\"badge badge-${host}\">${host}</span>"
 
   # --- Serving state (all serving-* types — check all three hosts) ---
@@ -161,14 +178,14 @@ read_platform_var() {
   val=$(GH_TOKEN="$ADMIN_TOKEN" gh api \
     "repos/${ORG}/miramar-platform-gcp/actions/variables/${1}" \
     --jq '.value' 2>/dev/null) || val=""
-  echo "${val}"
+  esc "${val}"
 }
 read_org_var() {
   local val
   val=$(GH_TOKEN="$ADMIN_TOKEN" gh api \
     "orgs/${ORG}/actions/variables/${1}" \
     --jq '.value' 2>/dev/null) || val=""
-  echo "${val}"
+  esc "${val}"
 }
 NIM_MODEL=$(read_platform_var "CURRENT_NIM_MODEL")
 OLLAMA_MODEL=$(read_platform_var "CURRENT_OLLAMA_MODEL")
@@ -236,6 +253,9 @@ GKE_MACHINE_TYPE=$(read_org_var "GKE_MACHINE_TYPE")
 #     between the full model size and zero depending purely on refresh timing — noise, not
 #     signal. Reserved is the number that answers "can I deploy another model here?".
 # For actual live GPU state, use nvtop on the host.
+for _v in NIM_VRAM_GB OLLAMA_VRAM_GB DGX_VRAM_USEABLE AGX_OLLAMA_VRAM_GB AGX_VRAM_USEABLE; do
+  printf -v "$_v" '%s' "$(to_int "${!_v}")"
+done
 VRAM_USED_GB=$((NIM_VRAM_GB + OLLAMA_VRAM_GB + DGX_VLLM_TOTAL_GB + DGX_TRITON_TOTAL_GB))
 VRAM_AVAIL_GB=$((DGX_VRAM_USEABLE - VRAM_USED_GB))
 ((VRAM_AVAIL_GB < 0)) && VRAM_AVAIL_GB=0
