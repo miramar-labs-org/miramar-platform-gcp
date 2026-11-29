@@ -81,6 +81,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   undeploy_gke:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     name: Undeploy Model Router (gke)
     if: inputs.runner == 'gke'
     runs-on: ubuntu-latest

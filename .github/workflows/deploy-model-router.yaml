@@ -181,6 +181,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy_gke:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     name: Deploy Model Router (gke)
     if: inputs.runner == 'gke'
     runs-on: ubuntu-latest

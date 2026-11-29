@@ -30,6 +30,7 @@ env:
 
 jobs:
   create:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     runs-on: ubuntu-latest
     steps:
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
