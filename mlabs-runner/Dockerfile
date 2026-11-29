@@ -74,8 +74,23 @@ RUN curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
         gh \
     && rm -rf /var/lib/apt/lists/*
 
-# helm
-RUN curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+# helm: pinned release tarball, checksum-verified (never pipe an unpinned script into bash).
+# Bump: set HELM_VERSION and both sha256s from https://get.helm.sh/helm-<ver>-linux-<arch>.tar.gz.sha256sum
+ARG HELM_VERSION=v3.22.1
+ARG HELM_SHA256_AMD64=896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea
+ARG HELM_SHA256_ARM64=4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+        amd64) sha="${HELM_SHA256_AMD64}" ;; \
+        arm64) sha="${HELM_SHA256_ARM64}" ;; \
+        *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz"; \
+    echo "${sha}  /tmp/helm.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/helm.tgz -C /tmp; \
+    install -m 0755 "/tmp/linux-${TARGETARCH}/helm" /usr/local/bin/helm; \
+    rm -rf /tmp/helm.tgz "/tmp/linux-${TARGETARCH}"; \
+    helm version --short
 
 # Node 20 + prettier (repo-quality workflow). Official tarball, checksum-pinned:
 # the NodeSource setup script runs its own apt update, which fails under QEMU

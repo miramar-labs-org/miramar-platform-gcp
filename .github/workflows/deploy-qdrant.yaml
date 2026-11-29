@@ -63,7 +63,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -72,7 +72,7 @@ jobs:
 
       - name: Prepare Qdrant data directory on host
         run: |
-          ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST_IP}" "
+          ssh -o StrictHostKeyChecking=accept-new "${HOST_USER}@${HOST_IP}" "
             mkdir -p /home/${HOST_USER}/shared/qdrant-data
             chmod 777 /home/${HOST_USER}/shared/qdrant-data || true
           "
@@ -88,7 +88,7 @@ jobs:
 
       - name: Restart qdrant-portfwd systemd service on host
         run: |
-          ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST_IP}" \
+          ssh -o StrictHostKeyChecking=accept-new "${HOST_USER}@${HOST_IP}" \
             'systemctl --user restart qdrant-portfwd 2>/dev/null || true; \
              systemctl --user is-active qdrant-portfwd || true'
 

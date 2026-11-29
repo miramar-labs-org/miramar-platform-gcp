@@ -62,7 +62,7 @@ jobs:
         env:
           HOST_USER: ${{ vars.DGX_HOST_USER }}
         run: |
-          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@localhost" "
               set -e
 

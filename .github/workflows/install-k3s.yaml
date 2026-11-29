@@ -69,27 +69,27 @@ jobs:
 
       - name: Copy repo to host
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" "mkdir -p /tmp/k3s-install"
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             scripts/ubuntu/install-k3s.sh \
             "${HOST_USER}@${HOST_IP}:/tmp/k3s-install/install-k3s.sh"
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" "mkdir -p /tmp/k3s-install/dgx/k3s"
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             dgx/k3s/nvidia-device-plugin.yaml \
             "${HOST_USER}@${HOST_IP}:/tmp/k3s-install/dgx/k3s/nvidia-device-plugin.yaml"
 
       - name: Install k3s on host
         run: |
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             "REPO_ROOT=/tmp/k3s-install bash /tmp/k3s-install/install-k3s.sh"
 
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -100,7 +100,7 @@ jobs:
         if: failure()
         run: |
           echo "==> Install failed — uninstalling k3s for a clean retry..."
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             "/usr/local/bin/k3s-uninstall.sh 2>/dev/null || true"
           echo "==> Cleanup done. Re-trigger this workflow to start fresh."

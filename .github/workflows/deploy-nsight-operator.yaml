@@ -113,7 +113,7 @@ jobs:
       - name: Copy kubeconfig from host
         run: |
           mkdir -p ~/.kube
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}:/home/${HOST_USER}/.kube/config" ~/.kube/config
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
@@ -149,7 +149,7 @@ jobs:
 
           # rmdir succeeds only on an empty directory, so none of these can destroy data.
           # A non-empty dir is left in place and reported.
-          ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST_IP}" "
+          ssh -o StrictHostKeyChecking=accept-new "${HOST_USER}@${HOST_IP}" "
             for d in '/home/${HOST_USER}/shared/nsight/otlp-data' \
                      '/home/${HOST_USER}/.local/share/nsight-operator/otlp-data' \
                      '/home/${HOST_USER}/.local/share/nsight-operator'; do
@@ -201,7 +201,7 @@ jobs:
         # exported and verified, and it simply contains no GPU records. Catch it here
         # instead of three steps into an interpretation session.
         run: |
-          ADMIN_ONLY=$(ssh -o StrictHostKeyChecking=no \
+          ADMIN_ONLY=$(ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             "awk '/RmProfilingAdminOnly/ {print \$2}' /proc/driver/nvidia/params" 2>/dev/null || echo "")
 
@@ -386,15 +386,15 @@ jobs:
         # REST API (13001). ~/bin/nsight-export-report talks to :13001; the :8889
         # SPA endpoint does not expose the REST API.
         run: |
-          scp -o StrictHostKeyChecking=no \
+          scp -o StrictHostKeyChecking=accept-new \
             dgx/systemd/nsight-portfwd.service \
             "${HOST_USER}@${HOST_IP}:~/.config/systemd/user/nsight-portfwd.service"
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             'systemctl --user daemon-reload && systemctl --user enable nsight-portfwd.service && systemctl --user restart nsight-portfwd.service'
           # Give the pair a moment to bind, then verify the coordinator REST API is
           # reachable (JSON), not the SPA fallback.
-          ssh -o StrictHostKeyChecking=no \
+          ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             'for i in $(seq 1 20); do curl -fsS localhost:13001/api/v1/sessions/ | head -c 1 | grep -q "[[{]" && { echo "coordinator REST API OK on :13001"; exit 0; }; sleep 2; done; echo "WARNING: coordinator REST API not confirmed on :13001"; systemctl --user status nsight-portfwd.service --no-pager || true'
 
