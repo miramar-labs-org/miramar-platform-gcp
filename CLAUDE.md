@@ -70,7 +70,7 @@ docs/              # Architecture and runbooks
 | `wsl2/bootstrap.sh`                               | One-time setup for a fresh WSL2 template base. Run inside the clean template before exporting.                                                |
 | `wsl2/rebuild-template.ps1`                       | Rebuild the configured template tarball. Params: `-SmbPassword` (required). Run after changing `bootstrap.sh` or rotating the Samba password. |
 | `wsl2/firstboot.sh`                               | One-shot provisioning inside a new distro via `wsl -d NAME --user root -- bash`. Sets hostname, sshd port, calls `setup-shared-ssh.sh`.       |
-| `wsl2/setup-shared-ssh.sh`                        | Mounts `//DGX/shared` and symlinks `~/.ssh/` to shared store. All machines share Spark's SSH identity. Idempotent.                            |
+| `wsl2/setup-shared-ssh.sh`                        | Mounts `//DGX/shared` at `~/shared-dgx`; gives the distro its own SSH key and a local `~/.ssh` (no keys in the share). Idempotent.            |
 | `wsl2/probe-ssh-ports.ps1`                        | Find a safe sshd port before provisioning. Usage: `.\probe-ssh-ports.ps1 -Distro dev -StartPort 2222 -EndPort 2299`                           |
 
 GCP zsh scripts require `gcloud` on `$PATH` with an active authenticated session. `create-miramar-platform.zsh` additionally requires `kubectl`.
@@ -244,7 +244,7 @@ edit instead of a template commit. Values are frozen into a project at scaffold 
 Both are *served* model names — never substitute them into a HuggingFace `model.id`, which
 is the model a fine-tune project trains. See `docs/adding-a-project-template.md`.
 
-**Org secret used for all SSH:** `HOST_SSH_KEY` — all machines share Spark's SSH identity; replaces the old per-machine `DGX_HOST_SSH_KEY` / `AGX_HOST_SSH_KEY` secrets.
+**Org secret used for all workflow SSH:** `HOST_SSH_KEY` — a dedicated CI key (`ci-runner-*`) listed in `authorized_keys` on each host; replaces the old `DGX_HOST_SSH_KEY` / `AGX_HOST_SSH_KEY` secrets. Machines use per-machine keys (`docs/ssh-runbook.md`); never put SSH keys in `~/shared`.
 
 Variables must exist before the dashboard reads them. On a fresh install, create missing variables via the GitHub API (PATCH→POST upsert using your interactive `gh` login) or the GitHub UI (`Settings → Secrets and variables → Actions → Variables`).
 

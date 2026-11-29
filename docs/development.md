@@ -177,11 +177,19 @@ fi
 
 ## Setting secrets
 
-All machines share Spark's SSH identity — use `HOST_SSH_KEY` for all SSH operations.
+Workflows SSH with `HOST_SSH_KEY`, a dedicated CI key that no machine uses as
+its own identity. To rotate it, generate a fresh key on a trusted machine, set
+the secret, then swap the `ci-runner-*` line in `authorized_keys` on every host
+workflows reach:
 
 ```sh
-gh secret set HOST_SSH_KEY < ~/.ssh/id_ed25519
+ssh-keygen -t ed25519 -N '' -C "ci-runner-$(date +%F)" -f /tmp/ci-runner
+gh secret set HOST_SSH_KEY --org miramar-labs-org < /tmp/ci-runner
+cat /tmp/ci-runner.pub   # add to each host's ~/.ssh/authorized_keys
+shred -u /tmp/ci-runner
 ```
+
+Never set `HOST_SSH_KEY` from a machine's own `~/.ssh/id_ed25519`.
 
 API keys (never a GitHub PAT — workflows use GitHub App tokens, see `docs/configuration.md`):
 

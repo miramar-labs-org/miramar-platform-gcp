@@ -70,16 +70,18 @@ as a supported WSL2 peer mesh.
 
 ## On-Demand ProxyCommand
 
-The shared SSH config contains one alias per distro:
+Each client that reaches a distro (Spark, Orin) has one alias per distro in its
+own `~/.ssh/config`. `setup-shared-ssh.sh` prints the block; the client's key
+must be authorized both on the Windows host and in the distro:
 
 ```sshconfig
 Host wsl2-dev
     HostName wsl2-dev
     User aaron
-    IdentityFile /home/aaron/.ssh/id_ed25519
+    IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
     StrictHostKeyChecking accept-new
-    ProxyCommand ssh -q -i /home/aaron/.ssh/id_ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new aaron@msi.local "wsl -d dev --user root --exec /bin/bash -lc \"/usr/local/sbin/mount-dgx-shared.sh >/dev/null 2>&1 || true; exec /usr/sbin/sshd -i -e\""
+    ProxyCommand ssh -q -i ~/.ssh/id_ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new aaron@msi.local "wsl -d dev --user root --exec /bin/bash -lc \"/usr/local/sbin/mount-dgx-shared.sh >/dev/null 2>&1 || true; exec /usr/sbin/sshd -i -e\""
 ```
 
 Connection flow:
@@ -87,7 +89,7 @@ Connection flow:
 1. The local SSH client on Spark or Orin invokes the `ProxyCommand`.
 2. The proxy SSHes to the Windows host on port `22`.
 3. Windows runs `wsl -d <name> --user root --exec /bin/bash -lc ...`.
-4. The distro mounts the shared store if needed.
+4. The distro mounts the DGX share at `~/shared-dgx` if needed (files only).
 5. The distro execs `/usr/sbin/sshd -i -e`.
 6. The outer SSH client authenticates against that inetd-mode `sshd`.
 
@@ -95,54 +97,40 @@ Connection flow:
 must not be written to stdout. The mount helper is redirected to `/dev/null`;
 only the SSH protocol is allowed on the ProxyCommand stdout stream.
 
-## Shared SSH Store
+## Per-Distro SSH Identity
 
-The SSH topology is shared across Spark, Orin, and WSL2 through:
+Each distro has its own key (`aaron@wsl-<name>-<date>`) and a local
+`/home/aaron/.ssh` (`config`, `known_hosts`, `authorized_keys`, `id_ed25519`).
+Nothing SSH-related is stored on the DGX share. The old model, where
+`~/.ssh/*` symlinked into `/home/aaron/shared/ssh` and every machine used one
+shared identity, was retired on 2026-11-29: anyone who could read or write the
+share could take the key or add their own to `authorized_keys`.
 
-```text
-/home/aaron/shared/ssh
-```
+`setup-shared-ssh.sh` (run by `firstboot.sh`):
 
-Important files:
+- replaces any leftover symlinks into the old store with local copies (or
+  removes them if dangling),
+- generates the distro's key if it has none, and keeps an existing local key,
+- appends the public keys in `authorized_keys_file` (from
+  `/etc/wsl2-provision.conf`) to the distro's `authorized_keys`,
+- prints the distro's public key (add it on the DGX) and the `wsl2-<name>`
+  alias (add it to each client's `~/.ssh/config`).
 
-```text
-/home/aaron/shared/ssh/config
-/home/aaron/shared/ssh/known_hosts
-/home/aaron/shared/ssh/authorized_keys
-/home/aaron/shared/ssh/id_ed25519
-/home/aaron/shared/ssh/id_ed25519.pub
-```
+A distro's `authorized_keys` normally lists the MSI, the DGX, and the
+`HOST_SSH_KEY` CI key. See [../docs/ssh-runbook.md](../docs/ssh-runbook.md).
 
-Inside provisioned WSL2 distros, `/home/aaron/.ssh/*` is symlinked to the shared
-store. In particular:
+## Mount in the ProxyCommand
 
-```text
-/home/aaron/.ssh/authorized_keys -> /home/aaron/shared/ssh/authorized_keys
-```
-
-This is intentional. Do not replace it with a local per-distro
-`authorized_keys` file. Spark, Orin, and WSL2 must keep one shared SSH identity
-and one shared authorization store.
-
-## Mount Before sshd
-
-Cold WSL starts can enter the ProxyCommand before `/home/aaron/shared` is
-mounted. If `sshd -i` starts before the shared store is mounted, public-key
-authentication fails because `/home/aaron/.ssh/authorized_keys` points at a
-missing target.
-
-The fix is to mount the shared store inside the on-demand ProxyCommand before
-execing `sshd`:
+The ProxyCommand still runs the mount helper before execing `sshd`, so the DGX
+share is available in sessions started from a cold distro:
 
 ```sh
 /usr/local/sbin/mount-dgx-shared.sh >/dev/null 2>&1 || true
 exec /usr/sbin/sshd -i -e
 ```
 
-The `|| true` keeps the proxy command from failing before `sshd` can report the
-real authentication result. A failed mount still means the shared
-`authorized_keys` file is unavailable, so authentication fails closed. There is
-no local authorization fallback.
+Authentication no longer depends on the mount: `authorized_keys` is local, so a
+failed mount only means `~/shared-dgx` is empty in that session.
 
 ## Ports
 
@@ -179,9 +167,9 @@ distro. The selected distro must already exist and have `/usr/sbin/sshd`.
 - Imports a distro from `C:\wsl-templates\ubuntu-22.04-configured-template.tar`.
 - Writes `/etc/wsl2-provision.conf`.
 - Runs `firstboot.sh` inside the distro through Windows SSH and `wsl.exe`.
-- Configures hostname, direct sshd port, post-boot shared mount timer, and SSH
-  symlinks.
-- Writes the `wsl2-<name>` alias into the shared SSH config.
+- Configures hostname, direct sshd port, post-boot shared mount timer, and the
+  distro's own SSH key.
+- Writes the `wsl2-<name>` alias into each client's `~/.ssh/config`.
 - Adds the distro to the `WSL2_DISTROS` repo variable.
 - Calls `WSL2 Verify SSH Topology`.
 
@@ -211,7 +199,7 @@ WSL2 provisioning keeps:
 mountFsTab=false
 ```
 
-The shared store is mounted after boot by `mount-dgx-shared.service` /
+The DGX share (`~/shared-dgx`) is mounted after boot by `mount-dgx-shared.service` /
 `mount-dgx-shared.timer`, and on demand by the SSH ProxyCommand. This avoids
 boot-time CIFS and Plan 9 interactions that can contribute to WSL shutdowns.
 
@@ -226,8 +214,9 @@ Samba credentials baked into the template at:
 
 The GitHub Actions workflows SSH to the Windows host first, then run `wsl.exe`
 from that Windows session. The Windows host needs OpenSSH Server, PowerShell as
-the default SSH shell, mirrored WSL networking, and Spark's public key
-authorized for the Windows user.
+the default SSH shell, mirrored WSL networking, and the public key of each
+client (Spark, Orin, and the `HOST_SSH_KEY` CI key for workflows) authorized for
+the Windows user.
 
 Enable OpenSSH Server from Windows Settings, then start it from PowerShell:
 
@@ -245,7 +234,7 @@ New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" `
   -PropertyType String -Force
 ```
 
-Authorize Spark's public key (`/home/aaron/shared/ssh/id_ed25519.pub` on the
+Authorize each client's public key (for Spark, `~/.ssh/id_ed25519.pub` on the
 DGX) for the Windows user. For an admin user, add it to:
 
 ```text
@@ -411,13 +400,9 @@ wsl --unregister Ubuntu2204-Base
 wsl --unregister Ubuntu-22.04
 ```
 
-Then wire the shared SSH store and validate:
-
-```text
-Actions -> Setup Shared SSH Store
-Actions -> WSL2 Provision -> distro_name: test
-Actions -> WSL2 Verify SSH Topology
-```
+Then provision a distro (see Manual Distro Bring-Up below), add the public key
+it prints to the DGX's `~/.ssh/authorized_keys`, add the `wsl2-<name>` alias it
+prints to the DGX's `~/.ssh/config`, and validate with `ssh wsl2-<name> hostname`.
 
 ## Manual Distro Bring-Up
 
@@ -431,9 +416,12 @@ wsl --import Ubuntu2204-Dev1 C:\wsl\Ubuntu2204-Dev1 C:\wsl-templates\ubuntu-22.0
 Write `/etc/wsl2-provision.conf` before running `firstboot.sh`:
 
 ```powershell
-wsl -d Ubuntu2204-Dev1 --user root -- bash -c "echo distro_name=dev > /etc/wsl2-provision.conf && echo ssh_port=2222 >> /etc/wsl2-provision.conf && echo mount_user=aaron >> /etc/wsl2-provision.conf && echo dgx_host_ip=192.0.2.10 >> /etc/wsl2-provision.conf"
+wsl -d Ubuntu2204-Dev1 --user root -- bash -c "echo distro_name=dev > /etc/wsl2-provision.conf && echo ssh_port=2222 >> /etc/wsl2-provision.conf && echo mount_user=aaron >> /etc/wsl2-provision.conf && echo dgx_host_ip=192.0.2.10 >> /etc/wsl2-provision.conf && echo authorized_keys_file=/etc/wsl2-authorized-keys >> /etc/wsl2-provision.conf"
 wsl -d Ubuntu2204-Dev1 --user root -- bash /usr/local/bin/firstboot.sh
 ```
+
+`/etc/wsl2-authorized-keys` holds the public keys allowed to log in (MSI, DGX,
+`HOST_SSH_KEY` CI key), one per line. Public keys only — never a private key.
 
 ## Operational Notes
 
@@ -455,9 +443,10 @@ If a cold WSL start fails with:
 Permission denied (publickey,password)
 ```
 
-check whether `/home/aaron/shared/ssh` was mounted before `sshd` performed
-public-key authentication. The expected fix is in the ProxyCommand mount step,
-not a local `authorized_keys` file.
+check that the client's public key is in the distro's local
+`~/.ssh/authorized_keys` and in the Windows host's `authorized_keys`, and that
+`~/.ssh` in the distro has no symlinks left into the retired
+`/home/aaron/shared/ssh` store (rerun `setup-shared-ssh.sh` to convert them).
 
 If a WSL2-to-WSL2 check fails with:
 

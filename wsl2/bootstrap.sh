@@ -128,8 +128,8 @@ printf 'username=%s\npassword=%s\n' "$USER" "$DGX_SMB_PASSWORD" >"$HOME/.smbcred
 chmod 600 "$HOME/.smbcredentials"
 
 log "Prepare DGX shared mount point and remove legacy CIFS fstab entry"
-mkdir -p "$HOME/shared"
-grep -v " $HOME/shared " /etc/fstab >/tmp/fstab.new 2>/dev/null || true
+mkdir -p "$HOME/shared-dgx"
+grep -v " $HOME/shared-dgx " /etc/fstab >/tmp/fstab.new 2>/dev/null || true
 sudo cp /tmp/fstab.new /etc/fstab && rm -f /tmp/fstab.new
 
 chown -R "${USER}:${USER}" "$HOME/.ssh"

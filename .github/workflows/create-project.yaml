@@ -449,6 +449,7 @@ jobs:
       - name: Clone to host projects folder
         env:
           PROJECT_NAME: ${{ env.PROJECT_NAME }}
+          HOST_SSH_KEY: ${{ secrets.HOST_SSH_KEY }}
           SCRIPT: |
             set -euo pipefail
             mkdir -p "${HOME}/git-miramar-labs-org/projects"
@@ -494,12 +495,16 @@ jobs:
               --display-name "${PROJECT_NAME}"
             echo "Kernel registered: ${PROJECT_NAME}"
         run: |
-          if [ ! -f ~/.ssh/id_ed25519 ]; then
-            echo "WARNING: ~/.ssh/id_ed25519 not found — skipping host clone" >&2
+          if [ -z "${HOST_SSH_KEY}" ]; then
+            echo "WARNING: HOST_SSH_KEY not set — skipping host clone" >&2
             exit 0
           fi
+          # Key lives only in this step's ssh-agent: never written to disk.
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null' EXIT
+          printf '%s\n' "${HOST_SSH_KEY}" | ssh-add -q -
           printf '%s' "${SCRIPT}" \
-            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
+            | ssh -o StrictHostKeyChecking=accept-new \
                 "${HOST_USER}@localhost" \
                 env PROJECT_NAME="${PROJECT_NAME}" bash
 
@@ -890,6 +895,7 @@ jobs:
         continue-on-error: true
         env:
           PROJECT_NAME: ${{ env.PROJECT_NAME }}
+          HOST_SSH_KEY: ${{ secrets.HOST_SSH_KEY }}
           SCRIPT: |
             set -euo pipefail
             BLOG_DIR="${HOME}/git-miramar-labs-org/miramar-labs-org.github.io"
@@ -903,12 +909,15 @@ jobs:
               git -C "${BLOG_DIR}" checkout -b "${DRAFT_BRANCH}" --track "origin/${DRAFT_BRANCH}"
             echo "Blog checked out: ${DRAFT_BRANCH}"
         run: |
-          if [ ! -f ~/.ssh/id_ed25519 ]; then
-            echo "WARNING: no SSH key — skipping blog checkout" >&2
+          if [ -z "${HOST_SSH_KEY}" ]; then
+            echo "WARNING: HOST_SSH_KEY not set — skipping blog checkout" >&2
             exit 0
           fi
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null' EXIT
+          printf '%s\n' "${HOST_SSH_KEY}" | ssh-add -q -
           printf '%s' "${SCRIPT}" \
-            | ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
+            | ssh -o StrictHostKeyChecking=accept-new \
                 "${HOST_USER}@localhost" \
                 env PROJECT_NAME="${PROJECT_NAME}" bash
 

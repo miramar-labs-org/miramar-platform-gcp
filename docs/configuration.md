@@ -16,7 +16,7 @@ host values are set manually.
 | `NGC_API_KEY`        | NVIDIA NGC API key                         | NIM / TRT serving template workflows + Create Project (not KFP pods)                              |
 | `WANDB_API_KEY`      | Weights & Biases API key                   | **Optional.** Only if a project enables `wandb`; synced into `mlabs-api-keys`                      |
 | `LANGCHAIN_API_KEY`  | LangChain / LangSmith API key              | **Optional.** Only if a project enables `langsmith`; synced into `mlabs-api-keys`                  |
-| `HOST_SSH_KEY`       | Private SSH key                            | SSH into DGX, AGX, or WSL2 hosts from runners (all machines share Spark's identity)                |
+| `HOST_SSH_KEY`       | Private SSH key                            | SSH into DGX, AGX, or WSL2 hosts from runners. Dedicated CI key (`ci-runner-*`), not a host key    |
 | `DGX_K3S_KUBECONFIG` | base64 kubeconfig                          | Written by **K3s Install** (runner=dgx); used by k3s workflows                                     |
 | `AGX_K3S_KUBECONFIG` | base64 kubeconfig                          | Written by **K3s Install** (runner=agx) on first run                                               |
 

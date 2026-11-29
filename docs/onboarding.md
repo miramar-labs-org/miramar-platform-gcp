@@ -39,11 +39,17 @@ sudo sysctl --system
 
 ### SSH access
 
-All machines share Spark's SSH identity via the `HOST_SSH_KEY` org secret and the shared SMB store on DGX. Run the shared SSH setup:
+Each machine has its own SSH key; see [ssh-runbook.md](ssh-runbook.md). On the new machine:
 
 ```sh
-bash ~/shared/setup-shared-ssh.sh   # mounts //DGX/shared and symlinks ~/.ssh
+ssh-keygen -t ed25519 -C "$USER@$(hostname)-$(date +%F)"   # its own identity
 ```
+
+Then add to the new machine's `~/.ssh/authorized_keys` the public keys of the
+MSI, the DGX, and the `HOST_SSH_KEY` CI key (copy the `ci-runner-*` line from
+the DGX's `authorized_keys`), and add the new machine's `~/.ssh/id_ed25519.pub`
+to `authorized_keys` on each machine it must reach. Never copy a private key
+between machines or into a shared folder.
 
 Verify the runner container can SSH to the new machine:
 

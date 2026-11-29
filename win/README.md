@@ -9,7 +9,7 @@ Bitvise SSH Client profiles for forwarding local ports on the Windows laptop to 
 | `dgx.tlp` | DGX Spark | `spark-79b7.local` / `192.168.1.200` |
 | `agx.tlp` | AGX Orin  | `orin.local` / `192.168.1.202`       |
 
-Both profiles connect as user `aaron` using the shared SSH key.
+Both profiles connect as user `aaron` using the MSI's own SSH key (`aaron@MSI`), which is in `authorized_keys` on the DGX and the AGX.
 
 ## Tunnel mappings
 

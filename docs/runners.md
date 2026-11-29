@@ -79,9 +79,10 @@ passes **no PAT or API key** into it — only the runner's name/labels and a reg
 (valid 1 h). Before the Nov 2026 incident the container env carried the org-admin PAT, the GHCR
 PAT and `HF_TOKEN`; that was removed.
 
-**This is not a host boundary.** The container mounts `/var/run/docker.sock`, `~/.kube` and the
-host SSH identity, so any job can act as the host user and read host files, including the
-registrar App key. Treat every job on these runners as fully trusted: never run
+**This is not a host boundary.** The container mounts `/var/run/docker.sock` and `~/.kube`, and
+jobs can SSH to the host as the host user with the `HOST_SSH_KEY` CI key, so any job can act as
+the host user and read host files, including the registrar App key. (The host's own SSH
+identity is no longer mounted.) Treat every job on these runners as fully trusted: never run
 fork/`pull_request` jobs from public repos on them.
 
 The host mints the registration token with the `miramar-runner-registrar` GitHub App
@@ -97,7 +98,6 @@ Workflows get everything else per job from secrets: `HF_TOKEN`, `MIRAMAR_ORG_GHC
 | -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `~/.kube`                  | `/home/runner/.kube`       | kubeconfig for k3s cluster access                                                                                         |
 | `/usr/local/bin`           | `/host-bin`                | Workflows can install binaries to the host (e.g. kubectl, helm)                                                           |
-| `~/shared/ssh`             | `/home/runner/.ssh`        | Shared SSH identity (if `~/shared/ssh` exists); enables workflows to SSH to the DGX host as the host user |
 | `/run/avahi-daemon/socket` | `/run/avahi-daemon/socket` | `.local` mDNS resolution via host avahi daemon                                                                            |
 
 ## AGX volume mounts
@@ -108,7 +108,6 @@ Workflows get everything else per job from secrets: `HF_TOKEN`, `MIRAMAR_ORG_GHC
 | -------------------------- | -------------------------- | ------------------------------------------ |
 | `~/.kube`                  | `/home/runner/.kube`       | kubeconfig for k3s cluster access          |
 | `/usr/local/bin`           | `/host-bin`                | Workflows can install binaries to the host |
-| `~/shared/ssh`             | `/home/runner/.ssh`        | Shared SSH identity                        |
 | `/run/avahi-daemon/socket` | `/run/avahi-daemon/socket` | `.local` mDNS resolution                   |
 
 After any change to volume mounts in `launch-runner.sh`, restart the runner to apply:

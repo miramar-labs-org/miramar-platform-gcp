@@ -9,6 +9,7 @@
 #   mount_user=aaron
 #   dgx_host_ip=192.0.2.10
 #   wsl_host=msi.local
+#   authorized_keys_file=/etc/wsl2-authorized-keys   # optional: public keys allowed to SSH in
 
 set -euo pipefail
 
@@ -28,6 +29,7 @@ SSH_PORT="${ssh_port:-2222}"
 MOUNT_USER="${mount_user:-aaron}"
 DGX_HOST_IP="${dgx_host_ip:-}"
 WIN_HOSTNAME="${wsl_host:-}"
+AUTHORIZED_KEYS_FILE="${authorized_keys_file:-}"
 
 log "Provisioning $DISTRO_NAME (port: $SSH_PORT, user: $MOUNT_USER)"
 if [[ -z "$DGX_HOST_IP" ]]; then
@@ -86,8 +88,9 @@ else
   systemctl restart ssh
 fi
 
-# 4. Post-boot CIFS mount service + SSH symlinks into /home/aaron/shared/ssh/
+# 4. Post-boot CIFS mount service (~/shared-dgx) + this distro's own SSH key.
+#    Prints the new public key: add it to authorized_keys on the DGX.
 log "Running setup-shared-ssh.sh"
-/usr/local/bin/setup-shared-ssh.sh "$DGX_HOST_IP" "$MOUNT_USER" "$DISTRO_NAME" "$SSH_PORT" "$WIN_HOSTNAME"
+/usr/local/bin/setup-shared-ssh.sh "$DGX_HOST_IP" "$MOUNT_USER" "$DISTRO_NAME" "$SSH_PORT" "$WIN_HOSTNAME" "$AUTHORIZED_KEYS_FILE"
 
 log "First-boot complete"

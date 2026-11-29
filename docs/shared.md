@@ -7,7 +7,7 @@ runners during training workflows.
 | Machine       | Path                        |
 | ------------- | --------------------------- |
 | DGX           | `~/shared`                  |
-| WSL2 (Ubuntu) | `~/shared`                  |
+| WSL2 (Ubuntu) | `~/shared-dgx`              |
 | Windows       | `\\spark-79b7.local\shared` |
 
 ---
@@ -75,8 +75,9 @@ sudo ufw allow samba
 
 ## Accessing the share from WSL2
 
-WSL2 distros provisioned via **WSL2 Provision** use `~/shared/` for the
-shared store. `setup-shared-ssh.sh` mounts it during `firstboot.sh`, the
+WSL2 distros mount the DGX share at `~/shared-dgx/`. It holds files only — no
+SSH keys or `authorized_keys` (each distro keeps its own local `~/.ssh`).
+`setup-shared-ssh.sh` mounts it during `firstboot.sh`, the
 `mount-dgx-shared.service` / `mount-dgx-shared.timer` pair keeps it available
 after normal boots, and the `wsl2-<name>` SSH ProxyCommand runs the mount helper
 again before execing `sshd -i` on cold starts.
@@ -112,15 +113,15 @@ smbclient //spark-79b7.local/shared -A ~/.smbcredentials -N \
 
 ```sh
 sudo apt-get install -y cifs-utils
-mkdir -p ~/shared
-sudo mount -t cifs //spark-79b7.local/shared ~/shared \
+mkdir -p ~/shared-dgx
+sudo mount -t cifs //spark-79b7.local/shared ~/shared-dgx \
   -o credentials=$HOME/.smbcredentials,uid=$(id -u),gid=$(id -g),vers=3.0
 ```
 
 Unmount when done:
 
 ```sh
-sudo umount ~/shared
+sudo umount ~/shared-dgx
 ```
 
 ---
@@ -155,7 +156,7 @@ for the DGX, then reconnect.
 **Mount fails in WSL2** — test with the IP instead of hostname:
 
 ```sh
-sudo mount -t cifs //192.168.x.x/shared ~/shared \
+sudo mount -t cifs //192.168.x.x/shared ~/shared-dgx \
   -o username="$USER",uid=$(id -u),gid=$(id -g),vers=3.0
 ```
 

@@ -39,11 +39,11 @@ ssh wsl2-dev hostname
 
 ## Workflows
 
-| Workflow                                                  | Purpose                                                                                                                                      |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **WSL2 Provision** (`provision-wsl2.yaml`)                | Imports a distro from the configured template, runs `firstboot.sh`, writes the shared SSH alias, and registers the distro in `WSL2_DISTROS`. |
-| **WSL2 Verify SSH Topology** (`verify-ssh-topology.yaml`) | Tests supported Spark, Orin, and active WSL2 SSH paths.                                                                                      |
-| **WSL2 Unprovision** (`unprovision-wsl2.yaml`)            | Unregisters a distro and optionally deletes `C:\wsl\<name>`.                                                                                 |
+| Workflow                                                  | Purpose                                                                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **WSL2 Provision** (`provision-wsl2.yaml`)                | Imports a distro from the configured template, runs `firstboot.sh`, writes the `wsl2-<name>` SSH alias, and registers the distro in `WSL2_DISTROS`. |
+| **WSL2 Verify SSH Topology** (`verify-ssh-topology.yaml`) | Tests supported Spark, Orin, and active WSL2 SSH paths.                                                                                             |
+| **WSL2 Unprovision** (`unprovision-wsl2.yaml`)            | Unregisters a distro and optionally deletes `C:\wsl\<name>`.                                                                                        |
 
 WSL2-to-WSL2 peer paths are intentionally not part of CI. Spark and Orin are the
 durable SSH control plane; WSL2 distros are on-demand endpoints.
@@ -54,7 +54,7 @@ On the Windows host:
 
 1. Enable OpenSSH Server.
 2. Set PowerShell as the default OpenSSH shell.
-3. Authorize Spark's public key for the Windows user.
+3. Authorize each client's own public key (Spark's `~/.ssh/id_ed25519.pub`, Orin's, and the `HOST_SSH_KEY` CI key) for the Windows user.
 4. Enable WSL mirrored networking in `$env:USERPROFILE\.wslconfig`.
 5. Build or rebuild the configured template tarball.
 
