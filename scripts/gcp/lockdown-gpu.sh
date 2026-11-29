@@ -45,8 +45,10 @@ audit() {
     done
   fi
   log "GPU quota (project-wide)"
-  gcloud compute project-info describe --project "$PROJECT" --flatten=quotas \
-    --filter='quotas.metric~GPUS' --format='table(quotas.metric,quotas.limit,quotas.usage)'
+  gcloud compute project-info describe --project "$PROJECT" --format=json |
+    python3 -I -c 'import json,sys
+for q in json.load(sys.stdin)["quotas"]:
+    if "GPUS" in q["metric"]: print("  %-30s limit=%g usage=%g" % (q["metric"], q["limit"], q["usage"]))'
   log "Service accounts + user-managed keys (any key = static credential; there should be none)"
   for sa in $(gcloud iam service-accounts list --project "$PROJECT" --format='value(email)'); do
     keys="$(gcloud iam service-accounts keys list --iam-account "$sa" --managed-by user --format='value(name.basename())' | wc -l)"
@@ -54,7 +56,6 @@ audit() {
   done
   log "Project IAM: who holds powerful roles"
   gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' \
-    --filter='bindings.role~(owner|editor|compute\.|container\.admin|iam\.|serviceusage|cloudquotas|billing)' \
     --format='table(bindings.role,bindings.members)'
   log "Audit log: create/IAM/quota activity during the incident window (2026-11-14..17)"
   gcloud logging read --project "$PROJECT" --limit 200 --format='table(timestamp,protoPayload.authenticationInfo.principalEmail,protoPayload.methodName,protoPayload.resourceName.basename())' \
