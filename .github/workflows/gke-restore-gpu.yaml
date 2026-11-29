@@ -16,6 +16,9 @@ permissions:
   id-token: write
 
 env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_NAMESPACE: ${{ inputs.namespace }}
   GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME }}
   GKE_ZONE: ${{ vars.GKE_ZONE }}
@@ -25,6 +28,16 @@ jobs:
   restore:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=0
+          if [[ ! "${IN_NAMESPACE}" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]]; then
+            echo "::error::invalid namespace (DNS-1123 label)"; bad=1
+          fi
+          exit "$bad"
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -57,7 +70,7 @@ jobs:
 
       - name: Restore namespace quota from snapshot
         run: |
-          STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/quota-${{ inputs.namespace }}.json"
+          STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/quota-${IN_NAMESPACE}.json"
           if gcloud storage ls "$STATE_PATH" > /dev/null 2>&1; then
             gcloud storage cp "$STATE_PATH" /tmp/quota-backup.json
             kubectl apply -f /tmp/quota-backup.json
@@ -69,7 +82,7 @@ jobs:
           kind: ResourceQuota
           metadata:
             name: namespace-quota
-            namespace: ${{ inputs.namespace }}
+            namespace: ${IN_NAMESPACE}
           spec:
             hard:
               requests.cpu: "200m"
@@ -104,7 +117,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| GPU pool | ${{ steps.del_pool.outputs.result }} |"
-            echo "| Namespace | \`${{ inputs.namespace }}\` |"
+            echo "| Namespace | \`${IN_NAMESPACE}\` |"
             echo "| Quota | restored from snapshot |"
           } >> "$GITHUB_STEP_SUMMARY"
 

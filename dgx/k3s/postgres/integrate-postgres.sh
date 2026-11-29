@@ -25,6 +25,16 @@ POSTGRES_CONSUMER_DB="${POSTGRES_CONSUMER_DB:-}"
 POSTGRES_CONSUMER_USER="${POSTGRES_CONSUMER_USER:-}"
 POSTGRES_CONSUMER_PASSWORD="${POSTGRES_CONSUMER_PASSWORD:-}"
 
+# These are interpolated into SQL below (identifiers can't be bound as parameters),
+# so restrict them to safe identifier / password charsets before anything runs.
+ident_re='^[a-z_][a-z0-9_]{0,62}$'
+[[ -z "${POSTGRES_CONSUMER_DB}" || "${POSTGRES_CONSUMER_DB}" =~ $ident_re ]] \
+  || die "POSTGRES_CONSUMER_DB must match ${ident_re}"
+[[ -z "${POSTGRES_CONSUMER_USER}" || "${POSTGRES_CONSUMER_USER}" =~ $ident_re ]] \
+  || die "POSTGRES_CONSUMER_USER must match ${ident_re}"
+[[ -z "${POSTGRES_CONSUMER_PASSWORD}" || "${POSTGRES_CONSUMER_PASSWORD}" =~ ^[A-Za-z0-9+/=._-]{8,128}$ ]] \
+  || die "POSTGRES_CONSUMER_PASSWORD must be 8-128 chars of [A-Za-z0-9+/=._-]"
+
 log "Ensuring namespace ${POSTGRES_NS} exists"
 kubectl get ns "${POSTGRES_NS}" >/dev/null 2>&1 || kubectl create ns "${POSTGRES_NS}"
 

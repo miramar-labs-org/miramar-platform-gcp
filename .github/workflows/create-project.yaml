@@ -98,6 +98,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_DESCRIPTION: ${{ inputs.description }}
+  IN_REQUIREMENTS: ${{ inputs.requirements }}
+
 jobs:
   create:
     runs-on: [self-hosted, "${{ inputs.host }}"]
@@ -415,7 +421,7 @@ jobs:
 
           # Write requirements.txt: start from workflow input, then append
           # type-specific packages (kfp or nemo-microservices).
-          REQS="${{ inputs.requirements }}"
+          REQS="${IN_REQUIREMENTS}"
           [[ "${PROJECT_TYPE}" = "kfp" ]] && REQS="${REQS} kfp>=2.0.0"
           [[ "${PROJECT_TYPE}" = "ft-eval" ]] && REQS="${REQS} kfp>=2.0.0 kfp-kubernetes"
           [[ "${PROJECT_TYPE}" = "sequence-classify" ]] && REQS="${REQS} kfp>=2.0.0 kfp-kubernetes scikit-learn peft"
@@ -508,7 +514,7 @@ jobs:
           PROJECT_NAME="${{ env.PROJECT_NAME }}"
           PROJECT_TYPE="${{ inputs.project_type }}"
           HOST="${{ inputs.host }}"
-          DESCRIPTION="${{ inputs.description }}"
+          DESCRIPTION="${IN_DESCRIPTION}"
           BRANCH="draft-${PROJECT_NAME}"
           POST_SLUG=$(echo "${PROJECT_NAME}" | tr '[:upper:]' '[:lower:]')
           POST_PATH="_posts/${POST_DATE}-${POST_SLUG}.markdown"

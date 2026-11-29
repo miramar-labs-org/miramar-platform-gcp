@@ -27,6 +27,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_NEMO_VERSION: ${{ inputs.nemo_version }}
+
 jobs:
   deploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -263,7 +268,7 @@ jobs:
           helm upgrade --install nemo nmp/nemo-microservices-helm-chart \
             --namespace nemo-microservices \
             --create-namespace \
-            --version "${{ inputs.nemo_version }}" \
+            --version "${IN_NEMO_VERSION}" \
             -f "$VALUES_FILE" \
             --timeout 30m
 
@@ -396,7 +401,7 @@ jobs:
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
             echo "| Namespace | \`nemo-microservices\` |"
-            echo "| Version | \`${{ inputs.nemo_version }}\` |"
+            echo "| Version | \`${IN_NEMO_VERSION}\` |"
             echo "| Helm chart | \`${CHART_VER}\` |"
             echo "| Pods | \`${POD_COUNT}\` |"
             echo ""

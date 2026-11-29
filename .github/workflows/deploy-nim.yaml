@@ -34,6 +34,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_IMAGE_TAG: ${{ inputs.image_tag }}
+  IN_NIM_NAME: ${{ inputs.nim_name }}
+  IN_NIM_ORG: ${{ inputs.nim_org }}
+
 jobs:
   deploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -183,7 +190,7 @@ jobs:
           GH_APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          NIM_MODEL="${{ inputs.nim_org }}/${{ inputs.nim_name }}"
+          NIM_MODEL="${IN_NIM_ORG}/${IN_NIM_NAME}"
           GH_TOKEN="${GH_APP_TOKEN}" gh api \
             -X PATCH "repos/${GITHUB_REPOSITORY}/actions/variables/${STATE_NIM_MODEL_VAR}" \
             -f value="${NIM_MODEL}" 2>/dev/null || \
@@ -219,8 +226,8 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
-            echo "| NIM | \`${{ inputs.nim_org }}/${{ inputs.nim_name }}\` |"
-            echo "| Image tag | \`${{ inputs.image_tag }}\` |"
+            echo "| NIM | \`${IN_NIM_ORG}/${IN_NIM_NAME}\` |"
+            echo "| Image tag | \`${IN_IMAGE_TAG}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stop SSH agent

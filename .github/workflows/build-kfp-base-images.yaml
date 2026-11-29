@@ -32,6 +32,11 @@ permissions:
   contents: read
   packages: write
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_IMAGE: ${{ inputs.image }}
+
 jobs:
   build:
     name: Build ${{ matrix.name }}
@@ -51,7 +56,7 @@ jobs:
       - name: Skip check
         id: skip
         run: |
-          INPUT="${{ inputs.image }}"
+          INPUT="${IN_IMAGE}"
           NAME="${{ matrix.name }}"
           if [[ "$INPUT" == "both" ]]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"

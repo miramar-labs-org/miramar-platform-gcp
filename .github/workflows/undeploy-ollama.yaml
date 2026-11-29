@@ -28,6 +28,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_MODEL: ${{ inputs.model }}
+
 jobs:
   undeploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -84,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           # printf '%q' ensures empty model arg isn't dropped by SSH arg concatenation
-          model=$(printf '%q' "${{ inputs.model }}")
+          model=$(printf '%q' "${IN_MODEL}")
           ssh \
             -o BatchMode=yes \
             -o PreferredAuthentications=publickey \
@@ -124,7 +129,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
-            echo "| Model | \`${{ inputs.model || '(auto-detected)' }}\` |"
+            echo "| Model | \`${IN_MODEL:-(auto-detected)}\` |"
             echo "| Deleted from disk | \`${{ inputs.delete_model }}\` |"
             echo "| Host | \`${HOST_IP}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

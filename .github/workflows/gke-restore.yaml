@@ -16,6 +16,10 @@ permissions:
   id-token: write
 
 env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_NODE_COUNT_OVERRIDE: ${{ inputs.node_count_override }}
+  IN_NODE_POOL: ${{ inputs.node_pool }}
   GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME }}
   GKE_ZONE: ${{ vars.GKE_ZONE }}
@@ -27,6 +31,19 @@ jobs:
   restore:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=0
+          if [[ ! "${IN_NODE_POOL}" =~ ^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$ ]]; then
+            echo "::error::invalid node_pool"; bad=1
+          fi
+          if [[ -n "${IN_NODE_COUNT_OVERRIDE}" && ! "${IN_NODE_COUNT_OVERRIDE}" =~ ^[0-9]{1,3}$ ]]; then
+            echo "::error::invalid node_count_override (integer)"; bad=1
+          fi
+          exit "$bad"
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -53,12 +70,12 @@ jobs:
       - name: Load node pool state
         id: state
         run: |
-          if [ -n "${{ inputs.node_count_override }}" ]; then
-            RESTORE_COUNT="${{ inputs.node_count_override }}"
+          if [ -n "${IN_NODE_COUNT_OVERRIDE}" ]; then
+            RESTORE_COUNT="${IN_NODE_COUNT_OVERRIDE}"
             MACHINE="(manual override)"
             echo "::notice title=Manual override::Restoring to $RESTORE_COUNT node(s)"
           else
-            STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/node-pool-${{ inputs.node_pool }}.json"
+            STATE_PATH="gs://$CLUSTER_STATE_BUCKET/gke/node-pool-${IN_NODE_POOL}.json"
             if ! gcloud storage ls "$STATE_PATH" > /dev/null 2>&1; then
               echo "::error::No saved state at $STATE_PATH — run GKE Expand first, or set node_count_override."
               exit 1
@@ -97,7 +114,7 @@ jobs:
             echo "## GKE Restored"
             echo "| | |"
             echo "|---|---|"
-            echo "| Node pool | \`${{ inputs.node_pool }}\` |"
+            echo "| Node pool | \`${IN_NODE_POOL}\` |"
             echo "| Machine type | \`${{ steps.state.outputs.machine_type }}\` |"
             echo "| Restored to | \`${{ steps.state.outputs.restore_count }}\` node(s) |"
           } >> "$GITHUB_STEP_SUMMARY"

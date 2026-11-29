@@ -53,6 +53,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_NEMO_VERSION: ${{ inputs.nemo_version }}
+
 jobs:
   bootstrap:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -235,7 +240,7 @@ jobs:
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
-          NEMO_VERSION="${{ inputs.nemo_version }}"
+          NEMO_VERSION="${IN_NEMO_VERSION}"
           NEMO_VERSION="${NEMO_VERSION:-25.12.1}"
           helm repo add nmp https://helm.ngc.nvidia.com/nvidia/nemo-microservices \
             --username='$oauthtoken' --password="${NVIDIA_API_KEY}" --force-update

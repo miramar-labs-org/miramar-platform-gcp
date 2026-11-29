@@ -24,6 +24,9 @@ permissions:
   id-token: write
 
 env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_REGION: ${{ inputs.region }}
   GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
 jobs:
@@ -43,8 +46,8 @@ jobs:
 
       - name: Find GPU capacity
         run: |
-          if [[ -n "${{ inputs.region }}" ]]; then
-            ./scripts/gcp/gke/find-gpu-capacity.sh "${{ inputs.region }}"
+          if [[ -n "${IN_REGION}" ]]; then
+            ./scripts/gcp/gke/find-gpu-capacity.sh "${IN_REGION}"
           else
             ./scripts/gcp/gke/find-gpu-capacity.sh
           fi

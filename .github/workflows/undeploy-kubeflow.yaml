@@ -29,6 +29,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # workflow_dispatch inputs reach run: scripts only via env, never ${{ }}
+  # inline (expression injection — values are attacker-controllable text).
+  IN_PIPELINE_VERSION: ${{ inputs.pipeline_version || '2.16.1' }}
+
 jobs:
   undeploy:
     runs-on: [self-hosted, "${{ inputs.runner }}"]
@@ -108,6 +113,6 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Runner | \`${{ inputs.runner }}\` |"
-            echo "| Version | \`${{ inputs.pipeline_version || '2.16.1' }}\` |"
+            echo "| Version | \`${IN_PIPELINE_VERSION}\` |"
             echo "| Namespace deleted | \`${{ inputs.delete_namespace }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
