@@ -22,6 +22,7 @@ env:
 
 jobs:
   undeploy:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     name: Undeploy GKE Gateway
     runs-on: ubuntu-latest
     timeout-minutes: 10

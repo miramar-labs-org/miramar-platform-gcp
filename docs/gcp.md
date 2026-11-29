@@ -52,8 +52,32 @@ Expected service account principals — **one per repository, never the whole or
 the service account binding is what decides which repos can act as it:
 
 ```text
-principalSet://iam.googleapis.com/projects/808481995423/locations/global/workloadIdentityPools/github-actions/attribute.repository/miramar-labs-org/miramar-platform-gcp
+principal://iam.googleapis.com/projects/808481995423/locations/global/workloadIdentityPools/github-actions/subject/repo:miramar-labs-org/miramar-platform-gcp:environment:gcp
 ```
+
+`gh-gke-cluster-ops` trusts that **one subject**: a platform-repo job running in the GitHub
+environment `gcp`, which has a required reviewer and allows only `main`
+(`scripts/gha/ensure-gcp-environment.sh`). Every job that authenticates to GCP declares
+`environment: gcp`, so each GCP run waits for your approval, and a job on any other branch, or
+one that skips the environment, gets no GCP credentials (the Nov 2026 attacker minted them from
+`ci/*` branches). Rollout order: create the environment → merge the workflows → re-run bootstrap
+(it swaps the binding and revokes the old repo-wide `principalSet`).
+
+### GPU lockdown
+
+The goal is that no stolen CI identity can launch GPUs. The layers are:
+
+| Layer | Where | Effect |
+|---|---|---|
+| GPU quota cap `GPUS-ALL-REGIONS` = 1 | `scripts/gcp/lockdown-gpu.sh --quota` | Hard limit across every GPU type and region. CI service accounts can't raise it (no `cloudquotas`/`serviceusage.quotas` permissions). |
+| Unused GPU-capable APIs disabled (Vertex, TPU, Batch, Notebooks, …) | `--apis` | Closes the Vertex-miner path. CI can't re-enable them (`serviceUsageConsumer` only). |
+| No `compute.instanceAdmin` on `gh-gke-cluster-ops` | bootstrap (revokes it if present) | No raw `instances create`. GPUs come only from GKE node pools. |
+| GKE nodes run as `gke-nodes@` (log/metric writer + AR reader only) | terraform `node_service_account_id` | A pod can no longer mint the default Compute SA's Editor token. |
+| Default Compute SA has no `roles/editor` | `--default-sa` (after terraform has moved the nodes) | — |
+| Budget → Pub/Sub → function that unlinks billing | `--killswitch <billing-acct> <usd>` | Last resort. Budget data lags by hours, so it bounds a bill rather than preventing one. |
+
+Running `scripts/gcp/lockdown-gpu.sh` with no flags is a read-only audit: GPU VMs, node pools,
+enabled APIs, quota, SA keys, powerful IAM roles, and the incident-window audit log.
 
 Project repos **never** bind to `gh-gke-cluster-ops` (it holds `container.admin` +
 `storage.admin`). A serving repo that deploys to GCP gets its own `github-deploy-*` SA: add

@@ -4,12 +4,10 @@ name: Find GPU Capacity
 # Shows top 5 cheapest options with [USE NOW] or [REQUEST QUOTA FIRST] status
 # and a plain-English summary of the situation and next steps.
 #
-# Requires the cluster-ops SA to have roles/compute.instanceAdmin on the project
-# (in addition to its standard roles) so it can create+delete probe instances.
-# Grant once:
-#   gcloud projects add-iam-policy-binding miramar-platform \
-#     --member="serviceAccount:gh-gke-cluster-ops@miramar-platform.iam.gserviceaccount.com" \
-#     --role="roles/compute.instanceAdmin"
+# Since Nov 2026 the cluster-ops SA deliberately has NO roles/compute.instanceAdmin
+# (instance-create was the attacker's GPU-miner path), so probe instances can't be created
+# and zones that offer a GPU are reported as "offered (not probed)". Do NOT re-grant it;
+# GPU quota caps (scripts/gcp/lockdown-gpu.sh) also make most probes return "quota".
 
 on:
   workflow_dispatch:
@@ -31,6 +29,7 @@ env:
 
 jobs:
   find:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

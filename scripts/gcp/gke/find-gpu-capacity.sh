@@ -80,6 +80,9 @@ probe_instance() {
     echo "exhausted"
   elif echo "$out" | grep -q "QUOTA_EXCEEDED\|limit name"; then
     echo "quota"
+  elif echo "$out" | grep -qE "compute\.instances\.create|PERMISSION_DENIED|403"; then
+    # Expected since Nov 2026: the GCP-ops SA no longer holds compute.instanceAdmin.
+    echo "forbidden"
   else
     echo "error"
   fi
@@ -106,6 +109,9 @@ probe_combo() {
       ;;
     exhausted)
       printf "exhausted  \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"
+      ;;
+    forbidden)
+      printf "offered    \$%s/hr (%s)  %s  %s  (zone offers it; not probed: no instance-create permission)\n" "$cost" "$spotlabel" "$zone" "$gpu"
       ;;
     *)
       printf "error      \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"

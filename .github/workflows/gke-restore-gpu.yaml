@@ -26,6 +26,7 @@ env:
 
 jobs:
   restore:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     runs-on: ubuntu-latest
     steps:
       - name: Validate inputs

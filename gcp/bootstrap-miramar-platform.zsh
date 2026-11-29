@@ -353,6 +353,11 @@ wif_principal_for_repo() {
   print -r -- "principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${WIF_POOL_ID}/attribute.repository/${GITHUB_OWNER}/$1"
 }
 WIF_PRINCIPAL_SET="$(wif_principal_for_repo "$PLATFORM_REPO")"
+# The GCP-admin SA trusts exactly ONE subject: platform-repo jobs running in the GitHub
+# environment `gcp` (required reviewer, main only). GitHub sets the OIDC sub claim to
+# repo:<owner>/<repo>:environment:<name> for such jobs; any other job/branch/repo gets no
+# GCP credentials. Create the environment FIRST: scripts/gha/ensure-gcp-environment.sh.
+WIF_CLUSTER_PRINCIPAL="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${WIF_POOL_ID}/subject/repo:${GITHUB_OWNER}/${PLATFORM_REPO}:environment:gcp"
 
 log "WIF provider resource: ${WIF_PROVIDER_RESOURCE}"
 log "WIF principal set (platform): ${WIF_PRINCIPAL_SET}"
@@ -388,7 +393,7 @@ CLUSTER_SA_NAME="$(sanitize_sa_name "$GHA_CLUSTER_SA_NAME")"
 GHA_CLUSTER_SA="${CLUSTER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 ensure_service_account "$CLUSTER_SA_NAME" "GKE cluster operations"
-add_service_account_iam_binding "$GHA_CLUSTER_SA" "$WIF_PRINCIPAL_SET" "roles/iam.workloadIdentityUser"
+add_service_account_iam_binding "$GHA_CLUSTER_SA" "$WIF_CLUSTER_PRINCIPAL" "roles/iam.workloadIdentityUser"
 # Reconcile: each SA's workloadIdentityUser members must be EXACTLY its declared repo
 # principal. Anything else (the pre-Nov-2026 org-wide attribute.repository_owner principal,
 # other repos, hand-added grants) is revoked so re-runs never leave stale trust behind.
@@ -403,7 +408,7 @@ reconcile_wif_members() {  # sa_email expected_member
       --role=roles/iam.workloadIdentityUser --member="$m" >/dev/null
   done
 }
-reconcile_wif_members "$GHA_CLUSTER_SA" "$WIF_PRINCIPAL_SET"
+reconcile_wif_members "$GHA_CLUSTER_SA" "$WIF_CLUSTER_PRINCIPAL"
 if [[ "$PER_NAMESPACE_SERVICE_ACCOUNTS" == "true" ]]; then
   for APP in "${PROJECT_NAMES[@]}"; do
     reconcile_wif_members "${APP_TO_SA[$APP]}" "$(wif_principal_for_repo "$APP")"
@@ -415,15 +420,34 @@ add_project_iam_binding "$PROJECT_ID" "serviceAccount:${GHA_CLUSTER_SA}" "roles/
 add_project_iam_binding "$PROJECT_ID" "serviceAccount:${GHA_CLUSTER_SA}" "roles/serviceusage.serviceUsageConsumer"
 # Terraform reads instance group managers after node pool creation to confirm state
 add_project_iam_binding "$PROJECT_ID" "serviceAccount:${GHA_CLUSTER_SA}" "roles/compute.viewer"
-# Find GPU Capacity workflow creates+deletes probe instances to test actual hardware availability
-add_project_iam_binding "$PROJECT_ID" "serviceAccount:${GHA_CLUSTER_SA}" "roles/compute.instanceAdmin"
+# NO roles/compute.instanceAdmin: it let any workflow `gcloud compute instances create` GPU VMs
+# (the Nov 2026 miner path). Revoked here if an older bootstrap granted it. GPU nodes come only
+# from GKE node pools (roles/container.admin), bounded by the GPU quota caps
+# (scripts/gcp/lockdown-gpu.sh).
+for _r in roles/compute.instanceAdmin roles/compute.instanceAdmin.v1 roles/compute.admin roles/editor roles/owner; do
+  if gcloud --quiet projects get-iam-policy "$PROJECT_ID" --flatten="bindings[].members" \
+      --filter="bindings.role=${_r} AND bindings.members=serviceAccount:${GHA_CLUSTER_SA}" \
+      --format="value(bindings.role)" | grep -q .; then
+    log "Revoking ${_r} from ${GHA_CLUSTER_SA}"
+    gcloud --quiet projects remove-iam-policy-binding "$PROJECT_ID" \
+      --member="serviceAccount:${GHA_CLUSTER_SA}" --role="$_r" >/dev/null
+  fi
+done
 # GCP Platform Create reserves a global static IP + managed SSL cert for the GKE Gateway
 add_project_iam_binding "$PROJECT_ID" "serviceAccount:${GHA_CLUSTER_SA}" "roles/compute.loadBalancerAdmin"
 
-# GKE cluster creation requires serviceAccountUser on the default Compute SA
-# (used as the node pool identity).
+# Node identity: dedicated minimal SA (gcp/terraform*/variables.tf node_service_account_id),
+# never the default Compute SA (roles/editor + cloud-platform scope = any pod can launch VMs).
+NODE_SA_EMAIL="$(ensure_service_account "gke-nodes" "GKE node identity (minimal)")"
+for _r in roles/logging.logWriter roles/monitoring.metricWriter roles/monitoring.viewer \
+    roles/stackdriver.resourceMetadata.writer roles/artifactregistry.reader; do
+  add_project_iam_binding "$PROJECT_ID" "serviceAccount:${NODE_SA_EMAIL}" "$_r"
+done
+add_service_account_iam_binding "$NODE_SA_EMAIL" "serviceAccount:${GHA_CLUSTER_SA}" "roles/iam.serviceAccountUser"
+# Old grant on the default Compute SA is no longer needed -- revoke it (no-op if absent).
 DEFAULT_COMPUTE_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-add_service_account_iam_binding "$DEFAULT_COMPUTE_SA" "serviceAccount:${GHA_CLUSTER_SA}" "roles/iam.serviceAccountUser"
+gcloud --quiet iam service-accounts remove-iam-policy-binding "$DEFAULT_COMPUTE_SA" --project "$PROJECT_ID" \
+  --member="serviceAccount:${GHA_CLUSTER_SA}" --role=roles/iam.serviceAccountUser >/dev/null 2>&1 || true
 log "Cluster management SA: ${GHA_CLUSTER_SA}"
 
 ###############################################################################

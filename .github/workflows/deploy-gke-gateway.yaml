@@ -32,6 +32,7 @@ env:
 
 jobs:
   deploy:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     name: Deploy GKE Gateway
     runs-on: ubuntu-latest
     timeout-minutes: 15

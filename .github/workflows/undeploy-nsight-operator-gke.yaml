@@ -27,6 +27,7 @@ permissions:
 
 jobs:
   undeploy:
+    environment: gcp  # required reviewer + main only; the only identity GCP WIF trusts
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
