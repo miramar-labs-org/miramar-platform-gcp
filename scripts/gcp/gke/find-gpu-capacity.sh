@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Find GPU options across all zones in parallel.
-# Probes by creating+deleting a minimal instance (exhausted zones fail in <5s).
+# Find where each GPU type is offered and whether quota allows it. Read-only.
 #
-# Shows top 5 cheapest options in two tiers:
-#   [USE NOW]           — available immediately
-#   [REQUEST QUOTA]     — hardware may be there, quota not yet granted
+# Never creates instances. The old version probed capacity by creating (and deleting) GPU VMs,
+# which is exactly what the Nov 2026 attacker abused; physical stock can't be known without
+# trying, so this reports what *could* run and leaves the attempt to GKE Expand GPU.
+#
+# Tiers (cheapest first):
+#   [QUOTA OK]        regional quota and the project-wide GPU cap both have headroom
+#   [REQUEST QUOTA]   the zone offers it, but regional quota or GPUS_ALL_REGIONS is 0/used up
 #
 # Usage:
 #   ./find-gpu-capacity.sh [region_filter]
@@ -18,293 +21,106 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TFVARS="${SCRIPT_DIR}/../../../gcp/terraform/terraform.tfvars"
-PROJECT="$(grep -E '^[[:space:]]*project_id' "$TFVARS" | head -1 | sed 's/.*=[[:space:]]*//' | tr -d '"' | tr -d "'" | tr -d ' ')"
-CLUSTER_ZONE="$(grep -E '^[[:space:]]*zone' "$TFVARS" | head -1 | sed 's/.*=[[:space:]]*//' | tr -d '"' | tr -d "'" | tr -d ' ')"
-REGION_FILTER="${1:-us-}"
+tfvar() { grep -E "^[[:space:]]*$1[[:space:]]*=" "$TFVARS" 2>/dev/null | head -1 | sed 's/.*=[[:space:]]*//' | tr -d "\"' "; }
+PROJECT="${GCP_PROJECT_ID:-$(tfvar project_id)}"
+CLUSTER_ZONE="$(tfvar zone)"
+REGION_FILTER="${1-us-}"
+[[ -n "$PROJECT" ]] || {
+  echo "ERROR: no project (set GCP_PROJECT_ID or project_id in $TFVARS)" >&2
+  exit 1
+}
 
-# GPU types: name  machine_type  on_demand_cost  spot_cost
+# GPU types: name  machine_type  on_demand_cost  spot_cost  quota_metric
 GPU_TYPES=(
-  "nvidia-tesla-p4   n1-standard-4  0.42  0.13"
-  "nvidia-tesla-t4   n1-standard-4  0.54  0.16"
-  "nvidia-l4         g2-standard-4  0.74  0.22"
-  "nvidia-tesla-p100 n1-standard-8  1.46  0.44"
-  "nvidia-tesla-v100 n1-standard-8  2.48  0.74"
+  "nvidia-tesla-p4   n1-standard-4  0.42  0.13  NVIDIA_P4_GPUS"
+  "nvidia-tesla-t4   n1-standard-4  0.54  0.16  NVIDIA_T4_GPUS"
+  "nvidia-l4         g2-standard-4  0.74  0.22  NVIDIA_L4_GPUS"
+  "nvidia-tesla-p100 n1-standard-8  1.46  0.44  NVIDIA_P100_GPUS"
+  "nvidia-tesla-v100 n1-standard-8  2.48  0.74  NVIDIA_V100_GPUS"
 )
 
-# Maps gpu_type + spot → GCP quota metric name
-quota_metric() {
-  local gpu="$1" spot="$2"
-  local prefix=""
-  [[ "$spot" == "true" ]] && prefix="PREEMPTIBLE_"
-  case "$gpu" in
-    nvidia-tesla-t4) echo "${prefix}NVIDIA_T4_GPUS" ;;
-    nvidia-l4) echo "${prefix}NVIDIA_L4_GPUS" ;;
-    nvidia-tesla-p4) echo "${prefix}NVIDIA_P4_GPUS" ;;
-    nvidia-tesla-p100) echo "${prefix}NVIDIA_P100_GPUS" ;;
-    nvidia-tesla-v100) echo "${prefix}NVIDIA_V100_GPUS" ;;
-    *) echo "${prefix}NVIDIA_GPUS" ;;
-  esac
-}
-export -f quota_metric
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 
-TMPDIR_RESULTS="$(mktemp -d)"
-mkdir -p "$TMPDIR_RESULTS/available" "$TMPDIR_RESULTS/quota"
-cleanup() { rm -rf "$TMPDIR_RESULTS"; }
-trap cleanup EXIT
-
-probe_instance() {
-  local zone="$1" gpu="$2" machine="$3" spot="$4" project="$5"
-  local name="gpu-probe-$$-${RANDOM}"
-  local extra_args=()
-  [[ "$spot" == "true" ]] && extra_args+=(--provisioning-model=SPOT)
-
-  local out rc
-  out=$(gcloud compute instances create "$name" \
-    --machine-type="$machine" \
-    --accelerator="type=${gpu},count=1" \
-    --maintenance-policy=TERMINATE \
-    --no-restart-on-failure \
-    --zone="$zone" \
-    --project="$project" \
-    --no-address \
-    --image-family=debian-12 \
-    --image-project=debian-cloud \
-    --boot-disk-size=10 \
-    "${extra_args[@]}" \
-    2>&1)
-  rc=$?
-  if [[ $rc -eq 0 ]]; then
-    gcloud compute instances delete "$name" --zone="$zone" --project="$project" --quiet --async 2>/dev/null &
-    echo "available"
-  elif echo "$out" | grep -qE "ZONE_RESOURCE_POOL_EXHAUSTED|RESOURCE_NOT_AVAILABLE"; then
-    echo "exhausted"
-  elif echo "$out" | grep -q "QUOTA_EXCEEDED\|limit name"; then
-    echo "quota"
-  elif echo "$out" | grep -qE "compute\.instances\.create|PERMISSION_DENIED|403"; then
-    # Expected since Nov 2026: the GCP-ops SA no longer holds compute.instanceAdmin.
-    echo "forbidden"
-  else
-    echo "error"
+# Run gcloud; on failure print its error and stop (a disabled SA or missing role must be visible).
+gc() {
+  if ! gcloud "$@" --project "$PROJECT" 2>"$TMP/err"; then
+    echo "ERROR: gcloud $1 $2 failed:" >&2
+    sed 's/^/  /' "$TMP/err" >&2
+    exit 1
   fi
 }
-export -f probe_instance
 
-probe_combo() {
-  local zone="$1" gpu="$2" machine="$3" spot="$4" cost="$5" project="$6" outdir="$7"
-  local status
-  status=$(probe_instance "$zone" "$gpu" "$machine" "$spot" "$project")
-
-  local spotlabel
-  [[ "$spot" == "true" ]] && spotlabel="spot" || spotlabel="on-demand"
-
-  case "$status" in
-    available)
-      printf "available  \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"
-      # prefix 0_ so available sorts before quota at same price
-      touch "$outdir/available/0_${cost}_${zone}_${gpu}_${spot}"
-      ;;
-    quota)
-      printf "quota      \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"
-      touch "$outdir/quota/${cost}_${zone}_${gpu}_${spot}"
-      ;;
-    exhausted)
-      printf "exhausted  \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"
-      ;;
-    forbidden)
-      printf "offered    \$%s/hr (%s)  %s  %s  (zone offers it; not probed: no instance-create permission)\n" "$cost" "$spotlabel" "$zone" "$gpu"
-      ;;
-    *)
-      printf "error      \$%s/hr (%s)  %s  %s\n" "$cost" "$spotlabel" "$zone" "$gpu"
-      ;;
-  esac
+# headroom METRIC JSON_FILE -> limit-usage (0 if the metric is absent)
+headroom() {
+  python3 -I -c 'import json,sys
+q={x["metric"]:x for x in json.load(open(sys.argv[2])).get("quotas",[])}.get(sys.argv[1])
+print(int(q["limit"]-q["usage"]) if q else 0)' "$1" "$2"
 }
-export -f probe_combo
 
 echo "Project      : $PROJECT"
-echo "Cluster zone : $CLUSTER_ZONE"
-echo "Region filter: $REGION_FILTER"
-echo ""
-echo "Probing all GPU types and zones in parallel..."
-echo "(Results print as they arrive)"
+echo "Cluster zone : ${CLUSTER_ZONE:-unknown}"
+echo "Region filter: ${REGION_FILTER:-all}"
 echo ""
 
-JOBS=()
+gc compute project-info describe --format=json >"$TMP/project.json"
+GLOBAL_FREE="$(headroom GPUS_ALL_REGIONS "$TMP/project.json")"
+echo "Project-wide GPU cap headroom (GPUS_ALL_REGIONS): $GLOBAL_FREE"
+echo ""
+
+: >"$TMP/rows"
 for entry in "${GPU_TYPES[@]}"; do
-  read -r gpu machine od_cost spot_cost <<<"$entry"
-  FILTER="name:${gpu}"
-  [[ -n "$REGION_FILTER" ]] && FILTER="${FILTER} AND zone~${REGION_FILTER}"
-
-  ZONES=$(gcloud compute accelerator-types list \
-    --filter="$FILTER" \
-    --format="value(zone)" \
-    --project "$PROJECT" 2>/dev/null | sort -u)
-
-  [[ -z "$ZONES" ]] && continue
-
+  read -r gpu machine od_cost spot_cost metric <<<"$entry"
+  filter="name=${gpu}"
+  [[ -n "$REGION_FILTER" ]] && filter="${filter} AND zone~${REGION_FILTER}"
+  zones="$(gc compute accelerator-types list --filter="$filter" --format='value(zone.basename())' | sort -u)"
+  [[ -z "$zones" ]] && continue
   while IFS= read -r zone; do
-    JOBS+=("$zone $gpu $machine false $od_cost $PROJECT $TMPDIR_RESULTS")
-    JOBS+=("$zone $gpu $machine true  $spot_cost $PROJECT $TMPDIR_RESULTS")
-  done <<<"$ZONES"
+    region="${zone%-*}"
+    [[ -f "$TMP/region-$region.json" ]] || gc compute regions describe "$region" --format=json >"$TMP/region-$region.json"
+    for spot in false true; do
+      m="$metric" cost="$od_cost"
+      [[ "$spot" == "true" ]] && m="PREEMPTIBLE_${metric}" cost="$spot_cost"
+      free="$(headroom "$m" "$TMP/region-$region.json")"
+      if ((free > 0 && GLOBAL_FREE > 0)); then
+        tier="QUOTA OK"
+      elif ((free > 0)); then
+        tier="REQUEST QUOTA: GPUS_ALL_REGIONS"
+      else
+        tier="REQUEST QUOTA: $m in $region"
+      fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$cost" "$zone" "$gpu" "$machine" "$spot" "$tier" >>"$TMP/rows"
+    done
+  done <<<"$zones"
 done
 
-printf '%s\n' "${JOBS[@]}" | xargs -P 30 -I{} bash -c 'probe_combo $@' _ {}
-
-echo ""
-echo "============================================================"
-echo "Top 5 options (cheapest first):"
-echo ""
-
-# Merge available (prefixed 0_) and quota results, sort by cost, take top 5
-ALL_RESULTS=$(
-  {
-    ls "$TMPDIR_RESULTS/available/" 2>/dev/null | sed 's|^|available/|'
-    ls "$TMPDIR_RESULTS/quota/" 2>/dev/null | sed 's|^|quota/|'
-  } \
-    | sort -t_ -k2 -n \
-    | head -5
-)
-
-if [[ -z "$ALL_RESULTS" ]]; then
-  echo "  No options found — all zones exhausted."
-  echo "  Try a different region or check back later."
-  exit 1
+if [[ ! -s "$TMP/rows" ]]; then
+  echo "No zone matching '${REGION_FILTER}' offers any of: ${GPU_TYPES[*]%% *}"
+  exit 0
 fi
 
-N=1
-while IFS= read -r entry; do
-  tier="${entry%%/*}"     # available or quota
-  filename="${entry##*/}" # 0_cost_zone_gpu_spot  or  cost_zone_gpu_spot
-
-  # Strip leading 0_ prefix from available files
-  filename="${filename#0_}"
-  # Filename format: {cost}_{zone}_{gpu}_{spot}
-  # zone has no underscores; gpu starts with "nvidia-"; spot is true/false
-  cost="${filename%%_*}"
-  rest="${filename#${cost}_}" # zone_gpu_spot
-  zone="${rest%%_nvidia-*}"   # everything before _nvidia-
-  gpu_spot="${rest#${zone}_}" # nvidia-xxx_true/false
-  gpu="${gpu_spot%_*}"        # strip trailing _true or _false
-  spot="${gpu_spot##*_}"      # true or false
-
-  machine="n1-standard-4"
-  [[ "$gpu" == "nvidia-l4" ]] && machine="g2-standard-4"
-  [[ "$gpu" == "nvidia-tesla-p100" || "$gpu" == "nvidia-tesla-v100" ]] && machine="n1-standard-8"
-
-  spotlabel="on-demand"
-  [[ "$spot" == "true" ]] && spotlabel="spot"
-  region="${zone%-*}"
-
-  if [[ "$tier" == "available" ]]; then
-    echo "  #$N — \$$cost/hr ($spotlabel)  [USE NOW]"
-  else
-    metric=$(quota_metric "$gpu" "$spot")
-    echo "  #$N — \$$cost/hr ($spotlabel)  [REQUEST QUOTA FIRST]"
-  fi
-
-  if [[ "$zone" == "$CLUSTER_ZONE" ]]; then
-    zone_note="current cluster zone"
-  else
-    zone_note="requires cluster move"
-  fi
-
-  echo "     gpu_type     : $gpu"
-  echo "     machine_type : $machine"
-  echo "     zone         : $zone  ($zone_note)"
-  echo "     spot         : $spot"
-
-  if [[ "$tier" == "quota" ]]; then
-    echo "     → Request quota: $metric in region $region (limit: 1)"
-    echo "       https://console.cloud.google.com/iam-admin/quotas?project=$PROJECT"
-  fi
-  echo ""
-  ((N++))
-done <<<"$ALL_RESULTS"
-
-# ── Situation summary ────────────────────────────────────────────────────────
-echo "============================================================"
-echo "Summary"
+echo "Offered GPU options (quota-ready first, then cheapest):"
 echo ""
+awk -F'\t' -v OFS='\t' '{ print ($6 == "QUOTA OK" ? 0 : 1), $0 }' "$TMP/rows" |
+  sort -t$'\t' -k1,1n -k2,2n | head -n 15 |
+  awk -F'\t' -v cz="$CLUSTER_ZONE" '{
+    printf "  $%-5s %-9s %-15s %-18s %-14s [%s]%s\n", $2, ($6 == "true" ? "spot" : "on-demand"),
+      $3, $4, $5, $7, ($3 == cz ? "  (cluster zone)" : "") }'
 
-AVAIL_COUNT=$(ls "$TMPDIR_RESULTS/available/" 2>/dev/null | wc -l | tr -d ' ')
-QUOTA_COUNT=$(ls "$TMPDIR_RESULTS/quota/" 2>/dev/null | wc -l | tr -d ' ')
-
-if [[ "$AVAIL_COUNT" -gt 0 ]]; then
-  # Parse the cheapest available option
-  BEST=$(ls "$TMPDIR_RESULTS/available/" | sort -t_ -k2 -n | head -1)
-  BEST="${BEST#0_}"
-  best_cost="${BEST%%_*}"
-  rest="${BEST#${best_cost}_}"
-  best_zone="${rest%%_nvidia-*}"
-  gpu_spot="${rest#${best_zone}_}"
-  best_gpu="${gpu_spot%_*}"
-  best_spot="${gpu_spot##*_}"
-  best_machine="n1-standard-4"
-  [[ "$best_gpu" == "nvidia-l4" ]] && best_machine="g2-standard-4"
-  [[ "$best_gpu" == "nvidia-tesla-p100" || "$best_gpu" == "nvidia-tesla-v100" ]] && best_machine="n1-standard-8"
-  best_spotlabel="on-demand"
-  [[ "$best_spot" == "true" ]] && best_spotlabel="spot"
-
-  echo "  $AVAIL_COUNT option(s) available immediately. Cheapest: \$$best_cost/hr ($best_spotlabel) in $best_zone."
-  echo ""
-  if [[ "$best_zone" != "$CLUSTER_ZONE" ]]; then
-    best_region="${best_zone%-*}"
-    echo "  The cluster is in $CLUSTER_ZONE. To use $best_zone:"
-    echo "    1. Edit gcp/terraform/terraform.tfvars:    zone = \"$best_zone\" / region = \"$best_region\""
-    echo "       Edit gcp/terraform-gpu/gpu.tfvars:      cluster_zone = \"$best_zone\" / region = \"$best_region\""
-    echo "    2. git commit -am 'move cluster to $best_zone' && git push"
-    echo "    3. GKE Restore GPU → Miramar Platform Destroy → Miramar Platform Create"
-    echo ""
-    echo "  Then run GKE Expand GPU with:"
-  else
-    echo "  Run GKE Expand GPU with:"
+echo ""
+echo "============================================================"
+best="$(awk -F'\t' '$6 == "QUOTA OK"' "$TMP/rows" | sort -t$'\t' -k1,1n | head -1)"
+if [[ -n "$best" ]]; then
+  IFS=$'\t' read -r cost zone gpu machine spot _ <<<"$best"
+  echo "Cheapest quota-ready option: \$$cost/hr, $gpu on $machine in $zone (spot=$spot)."
+  echo "Physical stock isn't checked; if GKE Expand GPU reports ZONE_RESOURCE_POOL_EXHAUSTED, try the next row."
+  if [[ -n "$CLUSTER_ZONE" && "$zone" != "$CLUSTER_ZONE" ]]; then
+    echo "The cluster is in $CLUSTER_ZONE: update zone/region in gcp/terraform/terraform.tfvars and"
+    echo "gcp/terraform-gpu/gpu.tfvars, then GKE Restore GPU -> Platform Destroy -> Platform Create."
   fi
-  echo "    gpu_type     : $best_gpu"
-  echo "    machine_type : $best_machine"
-  echo "    spot         : $best_spot"
-
-elif [[ "$QUOTA_COUNT" -gt 0 ]]; then
-  # Parse cheapest quota option
-  BEST=$(ls "$TMPDIR_RESULTS/quota/" | sort -t_ -k1 -n | head -1)
-  best_cost="${BEST%%_*}"
-  rest="${BEST#${best_cost}_}"
-  best_zone="${rest%%_nvidia-*}"
-  gpu_spot="${rest#${best_zone}_}"
-  best_gpu="${gpu_spot%_*}"
-  best_spot="${gpu_spot##*_}"
-  best_region="${best_zone%-*}"
-  best_metric=$(quota_metric "$best_gpu" "$best_spot")
-  best_spotlabel="on-demand"
-  [[ "$best_spot" == "true" ]] && best_spotlabel="spot"
-
-  # Collect unique quota metrics needed across top results
-  QUOTA_METRICS=$(ls "$TMPDIR_RESULTS/quota/" | sort -t_ -k1 -n | head -5 | while read -r f; do
-    c="${f%%_*}"
-    r="${f#${c}_}"
-    z="${r%%_nvidia-*}"
-    gs="${r#${z}_}"
-    g="${gs%_*}"
-    s="${gs##*_}"
-    reg="${z%-*}"
-    quota_metric "$g" "$s" | sed "s/$/ in $reg/"
-  done | sort -u)
-
-  echo "  No GPU capacity available immediately — all options require quota first."
-  echo ""
-  echo "  The cluster currently has GPU quota only in ${CLUSTER_ZONE%-*},"
-  echo "  but that region is physically exhausted."
-  echo ""
-  echo "  Cheapest path: \$$best_cost/hr ($best_spotlabel) using $best_gpu in $best_region."
-  echo "  Request quota limit=1 for: $best_metric"
-  echo "  → https://console.cloud.google.com/iam-admin/quotas?project=$PROJECT"
-  echo ""
-  echo "  Other useful quotas to request (covers top 5 options):"
-  echo "$QUOTA_METRICS" | while read -r line; do echo "    $line"; done
-  echo ""
-  echo "  Once approved: update terraform.tfvars + gpu.tfvars zone/region, then"
-  echo "  GKE Restore GPU → Miramar Platform Destroy → Miramar Platform Create → GKE Expand GPU."
-
+  echo "Then run GKE Expand GPU with gpu_type=$gpu machine_type=$machine spot=$spot."
 else
-  echo "  All zones exhausted (hardware shortage). No quota requests will help."
-  echo "  Try again later or consider a different GPU type."
+  echo "No option has quota headroom."
+  ((GLOBAL_FREE > 0)) || echo "GPUS_ALL_REGIONS is 0 (incident lockdown). Raise it deliberately: scripts/gcp/lockdown-gpu.sh --quota (GPU_CAP=1)."
+  echo "Quotas: https://console.cloud.google.com/iam-admin/quotas?project=$PROJECT"
 fi
-echo ""

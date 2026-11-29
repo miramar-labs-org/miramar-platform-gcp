@@ -74,7 +74,7 @@ The goal is that no stolen CI identity can launch GPUs. The layers are:
 | No `compute.instanceAdmin` on `gh-gke-cluster-ops` | bootstrap (revokes it if present) | No raw `instances create`. GPUs come only from GKE node pools. |
 | GKE nodes run as `gke-nodes@` (log/metric writer + AR reader only) | terraform `node_service_account_id` | A pod can no longer mint the default Compute SA's Editor token. |
 | Default Compute SA has no `roles/editor` | `--default-sa` (after terraform has moved the nodes) | — |
-| Budget → Pub/Sub → function that unlinks billing | `--killswitch <billing-acct> <usd>` | Last resort. Budget data lags by hours, so it bounds a bill rather than preventing one. |
+| Budget → Pub/Sub → function that unlinks billing | `--killswitch <billing-acct> <usd>` | Last resort. Budget data lags by hours, so it bounds a bill rather than preventing one. Builds as `killswitch-build@` (the default Compute SA has no roles); the trigger needs `run.invoker`. Test: publish `{"costAmount":1,"budgetAmount":100}` to the topic and expect "no action" in the function log. |
 
 Running `scripts/gcp/lockdown-gpu.sh` with no flags is a read-only audit: GPU VMs, node pools,
 enabled APIs, quota, SA keys, powerful IAM roles, and the incident-window audit log.
@@ -198,4 +198,4 @@ per Service labelled `miramar.ai/router=true` (same Service-label discovery as D
 | `gcp/list-miramar-platform.zsh`        | Enumerate live project resources            |
 | `scripts/gcp/resources.sh`             | Enumerate live GCP resources                |
 | `scripts/gcp/create-bucket.sh`         | Create GCS buckets idempotently             |
-| `scripts/gcp/gke/find-gpu-capacity.sh` | Probe real GPU capacity across zones        |
+| `scripts/gcp/gke/find-gpu-capacity.sh` | Read-only: GPU offers + quota headroom      |

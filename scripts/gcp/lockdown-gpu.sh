@@ -103,9 +103,12 @@ do_default_sa() {
 }
 
 do_killswitch() {
-  local acct="$1" amount="$2" topic="billing-killswitch" fsa
+  local acct="$1" amount="$2" topic="billing-killswitch" fsa bsa r
   [[ "$amount" =~ ^[0-9]+$ ]] || { echo "AMOUNT_USD must be an integer" >&2; exit 1; }
   fsa="billing-killswitch@${PROJECT}.iam.gserviceaccount.com"
+  # Cloud Build would otherwise run as the default Compute SA, which --default-sa leaves with no
+  # roles (so the build fails). Give the build its own SA instead of re-granting the default one.
+  bsa="killswitch-build@${PROJECT}.iam.gserviceaccount.com"
   log "Enabling budget/pubsub/functions APIs"
   gcloud services enable billingbudgets.googleapis.com cloudbilling.googleapis.com pubsub.googleapis.com \
     cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com eventarc.googleapis.com \
@@ -117,11 +120,28 @@ do_killswitch() {
   # Needed to unlink billing from this project (and nothing else).
   gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:${fsa}" \
     --role=roles/billing.projectManager --condition=None >/dev/null
+  gcloud iam service-accounts describe "$bsa" --project "$PROJECT" >/dev/null 2>&1 ||
+    gcloud iam service-accounts create killswitch-build --project "$PROJECT" --display-name="Kill switch function build"
+  for r in roles/logging.logWriter roles/artifactregistry.writer roles/storage.objectViewer; do
+    gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:${bsa}" \
+      --role="$r" --condition=None >/dev/null
+  done
   log "Deploying function (unlinks billing when cost > budget)"
-  gcloud functions deploy billing-killswitch --gen2 --project "$PROJECT" --region us-east1 \
-    --runtime python312 --entry-point stop_billing --source "${SCRIPT_DIR}/billing-killswitch" \
-    --trigger-topic "$topic" --service-account "$fsa" --set-env-vars "PROJECT_ID=${PROJECT}" \
-    --no-allow-unauthenticated --max-instances 1
+  # First deploy after enabling Eventarc can 403 while its permissions propagate; retry once.
+  local deploy=(gcloud functions deploy billing-killswitch --gen2 --project "$PROJECT" --region us-east1
+    --runtime python312 --entry-point stop_billing --source "${SCRIPT_DIR}/billing-killswitch"
+    --trigger-topic "$topic" --service-account "$fsa" --trigger-service-account "$fsa"
+    --build-service-account "projects/${PROJECT}/serviceAccounts/${bsa}"
+    --set-env-vars "PROJECT_ID=${PROJECT}" --no-allow-unauthenticated --max-instances 1)
+  "${deploy[@]}" || {
+    warn "deploy failed; retrying in 90s (Eventarc/IAM propagation)"
+    sleep 90
+    "${deploy[@]}"
+  }
+  # The trigger calls the function as $fsa; without run.invoker every budget message is rejected
+  # (401) and the kill switch silently never fires.
+  gcloud run services add-iam-policy-binding billing-killswitch --region us-east1 --project "$PROJECT" \
+    --member="serviceAccount:${fsa}" --role=roles/run.invoker >/dev/null
   log "Budget ${amount} USD/month on ${PROJECT} -> ${topic} (alerts at 50/90/100%)"
   if ! gcloud billing budgets list --billing-account "$acct" --format='value(displayName)' | grep -qx "${PROJECT}-killswitch"; then
     gcloud billing budgets create --billing-account "$acct" --display-name "${PROJECT}-killswitch" \
