@@ -111,6 +111,18 @@ jobs:
     timeout-minutes: 90
 
     steps:
+      # Serving projects are paused until their deploys move into this repo (Phase C of
+      # platform-security-architecture: project repos hold no secrets or cross-repo tokens).
+      # Today's serving templates need the miramar-serving-app private key in the project repo.
+      - name: Refuse serving project types (paused)
+        env:
+          PROJECT_TYPE: ${{ inputs.project_type }}
+        run: |
+          if [[ "${PROJECT_TYPE}" == serving-* ]]; then
+            echo "::error::${PROJECT_TYPE} projects are paused: their deploy workflows need the miramar-serving-app private key inside the project repo. They return once serving deploys run from miramar-platform-gcp (docs/secrets.md)."
+            exit 1
+          fi
+
       # 1-hour GitHub App token (replaces the org-admin PAT; Nov 2026 incident)
       - name: Mint GitHub App token
         id: app-token
@@ -204,48 +216,36 @@ jobs:
             -X POST "repos/miramar-labs-org/${PROJECT_NAME}/actions/variables" \
             -f name="PROJECT_HOST" -f value="${HOST}"
 
-      # Need-to-know secrets: org secrets are scoped to selected repos and never reach a new
-      # project repo, so the new repo gets repo-secret copies of exactly the secrets its
-      # template's workflows reference (`secrets.X` under templates/new-project-<type>/.github),
-      # and nothing else. Values come from this repo's scoped org secrets, repo secrets, and
-      # `provision` environment secrets. Rotating a credential means re-setting it in every
-      # project repo that holds a copy.
-      # Serving repos also need two owner-only grants an App token can't make (notices below):
+      # Need-to-know secrets, one copy each (docs/secrets.md): every shared credential is an org
+      # secret with "selected repositories" visibility, and only the org owner grants a repo
+      # access. This workflow never copies a secret value and holds none: copies go stale on
+      # rotation and multiply where a key can leak, and letting an App manage org-secret access
+      # would let a leaked App key share every secret with a repo it controls. Instead it lists
+      # the org secrets this template's workflows reference (`secrets.X` under
+      # templates/new-project-<type>/.github) and the owner command that grants each one.
+      # Serving repos also need two other owner-only grants (notices below): the
       # miramar-serving-app installation, and a per-repo GCP WIF binding.
-      - name: Copy project secrets (need-to-know)
+      - name: List org secrets to share (owner action)
         env:
           PROJECT_NAME: ${{ env.PROJECT_NAME }}
           PROJECT_TYPE: ${{ inputs.project_type }}
-          GH_APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          SERVING_APP_CLIENT_ID: ${{ secrets.SERVING_APP_CLIENT_ID }}
-          SERVING_APP_KEY: ${{ secrets.SERVING_APP_KEY }}
-          MIRAMAR_ORG_GHCR_PAT: ${{ secrets.MIRAMAR_ORG_GHCR_PAT }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          NGC_API_KEY: ${{ secrets.NGC_API_KEY }}
-          WIF_PROVIDER: ${{ secrets.WIF_PROVIDER }}
         run: |
           set -euo pipefail
           TDIR="${GITHUB_WORKSPACE}/templates/new-project-${PROJECT_TYPE}/.github"
           needed=$(grep -rhoE 'secrets\.[A-Z0-9_]+' "${TDIR}" 2>/dev/null \
                    | sed 's/^secrets\.//' | sort -u | grep -vx GITHUB_TOKEN || true)
           if [[ -z "${needed}" ]]; then
-            echo "Template references no secrets; nothing to copy."
+            echo "Template references no secrets; nothing to share."
             exit 0
           fi
-          missing=()
+          share=()
           for name in ${needed}; do
             [[ "${name}" == GCP_SERVICE_ACCOUNT ]] && continue   # per-project SA, notice below
-            if [[ -z "${!name:-}" ]]; then
-              missing+=("${name}")
-              continue
-            fi
-            printf '%s' "${!name}" | GH_TOKEN="${GH_APP_TOKEN}" gh secret set "${name}" \
-              --repo "miramar-labs-org/${PROJECT_NAME}"
-            echo "Set ${name}"
+            share+=("${name}")
           done
-          for name in "${missing[@]}"; do
-            echo "::warning::${name} is referenced by the ${PROJECT_TYPE} template but not available to this workflow (deleted org secret, or not mapped in this step's env). Set it on the project repo before deploying: gh secret set ${name} -R miramar-labs-org/${PROJECT_NAME}"
-          done
+          if ((${#share[@]})); then
+            echo "::notice::Before deploying ${PROJECT_NAME}, the org owner grants it these org secrets: ${share[*]}. Run: id=\$(gh api repos/miramar-labs-org/${PROJECT_NAME} -q .id); for s in ${share[*]}; do gh api -X PUT orgs/miramar-labs-org/actions/secrets/\$s/repositories/\$id; done"
+          fi
           if [[ "${PROJECT_TYPE}" == serving-* ]]; then
             echo "::notice::Add ${PROJECT_NAME} to the miramar-serving-app App installation before deploying: gh api -X PUT /user/installations/\$(gh api orgs/miramar-labs-org/installations -q '.installations[]|select(.app_slug==\"miramar-serving-app\").id')/repositories/\$(gh api repos/miramar-labs-org/${PROJECT_NAME} -q .id)"
           fi

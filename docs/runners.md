@@ -85,6 +85,14 @@ the host user and read host files, including the registrar App key. (The host's 
 identity is no longer mounted.) Treat every job on these runners as fully trusted: never run
 fork/`pull_request` jobs from public repos on them.
 
+**Only reviewed code reaches the runner.** The `Default` runner group (DGX `spark-79b7`) has
+*restricted to selected workflows* on: an explicit list of workflow files pinned to
+`@refs/heads/main`, across the repos that use the runner (66 entries as of 2026-11-29). A
+workflow on any other branch, or a file not on the list, waits forever instead of running.
+When a new repo or workflow needs the runner, add `owner/repo/.github/workflows/<file>@refs/heads/main`
+to the group's selected workflows (org owner; needs `admin:org`). Jobs that don't need the host
+(tests, lint, plain builds) run on GitHub-hosted runners instead.
+
 The host mints the registration token with the `miramar-runner-registrar` GitHub App
 (`scripts/gha/runner-app-token.sh`; permission: Organization → Self-hosted runners RW only).
 Workflows get everything else per job from secrets: `HF_TOKEN`, `MIRAMAR_ORG_GHCR_PAT`, and a

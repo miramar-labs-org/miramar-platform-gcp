@@ -129,19 +129,18 @@ k3s/GKE for private GHCR images; an App token would expire after an hour. Its or
 visibility must include `miramar-platform-gcp` (a public repo), or platform workflows and
 Create Project read it as empty.
 
-**Project repos** never see org secrets: every org secret is scoped (`visibility: selected`)
-to only the repos whose workflows reference it — no org-wide secrets (need-to-know). Create
-Project copies into each new repo, as repo secrets, exactly the secrets its template's
-workflows reference (`secrets.X` under `templates/new-project-<type>/.github`) — e.g. a
-`serving-vllm` repo gets `SERVING_APP_*`, `MIRAMAR_ORG_GHCR_PAT`, `HF_TOKEN`, `WIF_PROVIDER`
-(`GCP_SERVICE_ACCOUNT` is never copied — each repo gets its own deploy SA, see `docs/gcp.md`); a `serving-trt-fp8` repo gets no GHCR PAT or HF token. A referenced
-secret that isn't available (e.g. a deleted org secret) produces a warning with the
-`gh secret set` command to run. Rotating a credential means re-setting it in every project
-repo holding a copy. Serving deploy/undeploy mint `miramar-serving-app` tokens
-from them; image pushes use `GITHUB_TOKEN` (`packages: write`). The `miramar-serving-app` key
-lives in every (public) serving repo, so the App is deliberately narrow — no contents or
-administration access, and installed only on the platform repo and serving repos. A leaked
-key can dispatch workflows and write variables there, nothing else.
+**Project repos** get org secrets need-to-know, and never as copies (full pattern:
+[secrets.md](secrets.md)). Every shared credential is one org secret scoped
+(`visibility: selected`) to only the repos whose workflows reference it. Create Project copies
+nothing; it prints the org secrets the new repo's template references (`secrets.X` under
+`templates/new-project-<type>/.github`) and the command the **org owner** runs to grant each.
+The KFP templates reference no secrets. Rotating a credential is one update to the org secret.
+
+**`serving-*` project types are paused.** Their templates' deploy/undeploy workflows mint
+`miramar-serving-app` tokens, which would put that App's private key into a public project repo.
+Create Project refuses them until serving deploys run from this repo instead (project repos then
+hold no secrets or cross-repo tokens; see [secrets.md](secrets.md)). The `SERVING_APP_*`
+secrets stay only in this repo's `provision` environment.
 
 After Create Project, add the new repo to the installation (an App token can't; the run
 prints this as a notice):
