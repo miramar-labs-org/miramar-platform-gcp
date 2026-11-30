@@ -244,6 +244,8 @@ edit instead of a template commit. Values are frozen into a project at scaffold 
 Both are *served* model names — never substitute them into a HuggingFace `model.id`, which
 is the model a fine-tune project trains. See `docs/adding-a-project-template.md`.
 
+**Secrets pattern (`docs/secrets.md`):** every shared credential is one org secret with selected-repo visibility; only the org owner grants access; nothing (Create Project included) copies secret values into repos; no push PATs (`GITHUB_TOKEN` + package Actions access); clusters hold only the read-only `MIRAMAR_ORG_GHCR_PAT`.
+
 **Org secret used for all workflow SSH:** `HOST_SSH_KEY` — a dedicated CI key (`ci-runner-*`) listed in `authorized_keys` on each host; replaces the old `DGX_HOST_SSH_KEY` / `AGX_HOST_SSH_KEY` secrets. Machines use per-machine keys (`docs/ssh-runbook.md`); never put SSH keys in `~/shared`.
 
 Variables must exist before the dashboard reads them. On a fresh install, create missing variables via the GitHub API (PATCH→POST upsert using your interactive `gh` login) or the GitHub UI (`Settings → Secrets and variables → Actions → Variables`).
