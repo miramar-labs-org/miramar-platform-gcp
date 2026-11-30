@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stt
+  namespace: ai-interviewer
+  labels:
+    app: ai-interviewer-stt
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ai-interviewer-stt
+  template:
+    metadata:
+      labels:
+        app: ai-interviewer-stt
+    spec:
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: stt
+          image: GHCR_STT_IMAGE_PLACEHOLDER
+          # ENTRYPOINT is `python -m stt.server`; override CMD to be explicit
+          # about the model and the WS path the app dials.
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8000"
+            - "--path"
+            - "/ws/stt"
+            - "--whisper-model"
+            - "small.en"
+          env:
+            # PyPI's ctranslate2 (faster-whisper's backend) ships CUDA support
+            # only for x86_64 — the aarch64 wheel is CPU-only, so this pod runs
+            # on CPU until ctranslate2 is built from source with CUDA for this
+            # arch (see interviewer/Dockerfile.stt). small.en + int8 on the
+            # DGX's Grace CPU cores is workable for short candidate utterances.
+            - name: STT_DEVICE
+              value: "cpu"
+            - name: STT_COMPUTE_TYPE
+              value: "int8"
+            - name: HF_HOME
+              value: "/models/hf"
+          ports:
+            - containerPort: 8000
+              name: ws
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+          # The STT front door is a raw websockets server with no HTTP surface,
+          # so probe the TCP port rather than an HTTP path. Model load (faster-
+          # whisper small.en + silero-vad) takes a while on first start.
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /models/hf
+      volumes:
+        # Shared Hugging Face cache on the DGX host — same hostPath the KFP GPU
+        # components mount, so the whisper weights are already warm.
+        - name: hf-cache
+          hostPath:
+            path: /home/aaron/shared/huggingface-kfp
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stt
+  namespace: ai-interviewer
+spec:
+  # Name + namespace fix the in-cluster DNS the app dials:
+  #   ws://stt.ai-interviewer.svc.cluster.local:8000/ws/stt
+  type: ClusterIP
+  selector:
+    app: ai-interviewer-stt
+  ports:
+    - name: ws
+      port: 8000
+      targetPort: 8000

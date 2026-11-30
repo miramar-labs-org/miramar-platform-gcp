@@ -1,0 +1,29 @@
+# Applies ai-jobsearch's schema/*.sql (idempotent; all DDL is IF NOT EXISTS) to the
+# ai_interviewer database, from inside the cluster. The DSN comes from the in-cluster secret
+# ai-interviewer-db, so the database password never passes through GitHub.
+# Rendered by app-ai-interviewer.yaml (action: init-db), which substitutes the image.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-db
+  namespace: ai-interviewer
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: init-db
+          image: GHCR_APP_IMAGE_PLACEHOLDER
+          command: ["python", "-m", "scripts.init_db"]
+          env:
+            - name: QUIZ_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ai-interviewer-db
+                  key: url
+          securityContext:
+            allowPrivilegeEscalation: false
