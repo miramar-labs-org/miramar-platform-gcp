@@ -1,5 +1,7 @@
 # miramar-platform-gcp
 
+**Hybrid on-prem NVIDIA DGX Spark + GCP MLOps platform with eval-gated deploys: a model reaches GKE only if eval and safety gates pass, then serves on L4 spot at ~$0.22/hr.**
+
 Hybrid on-prem + GCP AI platform for generating, deploying, and operating reproducible AI workload projects across local GPU systems and cloud infrastructure.
 
 > **New here?** Read [SOWHAT.md](SOWHAT.md) — what this repo demonstrates and why it matters.
