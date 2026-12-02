@@ -26,6 +26,9 @@ scripts/
   security/        # scan-actions-risk.sh, repo-security-check.sh
   dashboard/       # generate-dashboard.sh (GitHub Pages platform dashboard)
   nsight/          # export-report.sh (Nsight archive helper; ~/bin/nsight-export-report symlinks here) + gpu-bench.py
+gke/               # GKE workload manifests/values (gateway, model-router, nsight, openwebui)
+kfp-images/        # KFP base image Dockerfiles (cpu, gpu)
+templates/         # new-project-* scaffolds used by Create Project (15 types)
 mlabs-runner/      # Docker image for self-hosted GHA runners
 nsight-ape-webhook/ # Mutating admission webhook: reconciles Nsight injection (privileged) with PSS-hardened KFP step pods
 dgx/               # DGX Spark host config and local tooling
@@ -127,6 +130,7 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Find GPU Capacity            | `find-gpu-capacity.yaml`            | Probe GPU availability; top 5 cheapest with [USE NOW] / [REQUEST QUOTA FIRST] |
 | K3s Install                  | `install-k3s.yaml`                  | Install k3s + NVIDIA device plugin + nginx-ingress; sets `{MACHINE}_K3S_ACTIVE` |
 | K3s Uninstall                | `uninstall-k3s.yaml`                | Run `k3s-uninstall.sh`, remove kubeconfig; clears `{MACHINE}_K3S_ACTIVE` |
+| K3s Bootstrap                | `bootstrap-k3s.yaml`                | One-shot fresh-host bootstrap: k3s install → NeMo → MLflow → Qdrant → KFP; NIM/Ollama deployed separately |
 | NeMo Deploy                  | `deploy-nemo.yaml`                  | Install NeMo + Volcano via Helm; sets `{MACHINE}_NEMO_ACTIVE`        |
 | NeMo Undeploy                | `undeploy-nemo.yaml`                | Uninstall NeMo + Volcano; deletes postgres PVCs first                |
 | NIM Deploy                   | `deploy-nim.yaml`                   | Deploy NIM via NeMo API; swaps existing; rollback on failure         |
@@ -147,6 +151,7 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Nsight Operator Undeploy GKE | `undeploy-nsight-operator-gke.yaml` | Helm uninstall Nsight Operator from GKE; clears `GKE_NSIGHT_OPERATOR_ACTIVE` |
 | MLflow Deploy                | `deploy-mlflow.yaml`                | Deploy MLflow + MinIO into mlflow-system; sets `{MACHINE}_MLFLOW_ACTIVE` |
 | MLflow Undeploy              | `undeploy-mlflow.yaml`              | Remove MLflow, MinIO, and mlflow-system namespace                    |
+| Redeploy MLflow              | `redeploy-mlflow.yaml`              | Config-only MLflow update (`helm upgrade --reuse-values`); skips the NeMo integration in MLflow Deploy |
 | Build KFP Base Images        | `build-kfp-base-images.yaml`        | Build kfp-base-cpu + kfp-base-gpu base images; push to GHCR; input: `image: cpu \| gpu \| both` |
 | Build KFP arm64 Images       | `build-kfp-arm64.yaml`              | Build 13 KFP arm64 images on DGX; optional single-component rebuild  |
 | Kubeflow Deploy              | `deploy-kubeflow.yaml`              | Deploy KFP standalone; patch 13 deployments with arm64 images        |
@@ -162,6 +167,8 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Build MLABS Runner           | `build-mlabs-runner.yml`            | Build + push multi-arch mlabs-runner image to GHCR                   |
 | Build Nsight APE Webhook Image | `build-nsight-ape-webhook.yml`    | Build + push multi-arch `nsight-ape-webhook` image to GHCR (mutating webhook that reconciles Nsight injection with PSS-hardened KFP pods) |
 | Repo Code Quality            | `repo-quality-manual.yaml`          | Run formatters/linters in check mode (or `fix_mode=true`)            |
+| PR Checks                    | `pr-checks.yaml`                    | Runs on every PR to `main`; fails if any workflow keeps a feature-branch `push` trigger |
+| Org Traffic Report           | `org-traffic-report.yaml`           | Daily cron (13:00 UTC) + dispatch; runs `scripts/org-traffic-report.sh` (Slack traffic digest) |
 
 **Platform state repo variables** (NIM/Ollama current model + VRAM, read by dashboard):
 
@@ -258,9 +265,10 @@ Typical GPU sequence: **GKE Expand GPU** → deploy GPU workload → **GKE Resto
 
 The cluster is intentionally minimized. These constraints must be preserved:
 
-- Node type: `e2-medium`, single node, `pd-standard` disk
-- No `LoadBalancer` Services — use `ClusterIP` + `kubectl port-forward` for testing
-- No PersistentVolumeClaims, Cloud NAT, or regional clusters
+- Node type: `e2-standard-4` (`machine_type` in `terraform.tfvars`), single node (`node_pool_count = 1`), 30 GB `pd-standard` disk
+- No `LoadBalancer` Services — use `ClusterIP` + `kubectl port-forward` for testing. Exception: GKE Gateway Deploy provisions a Google LB for `api.miramar-labs.com`; undeploy it when not serving
+- No Cloud NAT or regional clusters
+- No PersistentVolumeClaims, except the Nsight Operator StatefulSet PVC on GKE (`gke/nsight/values.yaml`, default StorageClass)
 
 ## Self-hosted GHA runners
 
