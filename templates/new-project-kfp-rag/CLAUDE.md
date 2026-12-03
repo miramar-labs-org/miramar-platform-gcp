@@ -100,6 +100,16 @@ Judge prompt should return JSON: `{"answer_correctness": 1-5, "fact_coverage": 0
 
 **Always pass `timeout=60`** to every judge `chat.completions.create` call (generation_eval, faithfulness_eval, safety_eval). The judge is the shared **platform judge** — one model, hosted on the AGX Orin, used by every project that needs one (see the comment above `judge:` in `config.yaml`). It is a LAN call: without a timeout, a slow or unreachable judge hangs the entire component indefinitely.
 
+**Never substitute a default score for a failed judge call.** No `score = 3.0` before the
+`try`, no `.get("score", 5)`, no regex fallback that picks a number out of a bad reply. Call the
+judge through `call_judge()` / `score_in_range()` (defined in each eval component): they raise
+`JudgeError` on a truncated reply (`finish_reason=length`), an empty reply, invalid JSON, a
+missing key, or an out-of-range score. Record the error on the row (`judge_error`), leave the
+score `None`, and let the metrics count it (`n_judge_errors`). `deployment_gate` fails with
+`ERROR` when any row could not be generated or judged. A default score is how a truncating
+reasoning judge (`gpt-oss:20b`, hidden reasoning tokens exhausting `max_tokens`) once hid
+behind a flat 3.0 and looked like a real quality problem.
+
 ### 3. `faithfulness_eval` — Citation faithfulness judge
 
 For each generated answer (from `generation_results.jsonl`), ask the judge whether the answer is
