@@ -18,9 +18,11 @@ BASELINE = Path(__file__).with_name("unprotected_secret_jobs.txt")
 # Environments that accept only main and need a reviewer.
 PROTECTED = {"gcp", "provision"}
 NOT_SECRET = re.compile(r"GITHUB_TOKEN|\w+_CLIENT_ID")
-SECRET = re.compile(r"\bsecrets\.(\w+)", re.IGNORECASE)
-# Forms that hide which secret is read.
-OPAQUE = re.compile(r"\bsecrets\s*\[|\(\s*secrets\s*\)", re.IGNORECASE)
+# A quoted string inside an expression may contain "}}".
+EXPRESSION = re.compile(r"\$\{\{((?:'[^']*'|[^'])*?)\}\}")
+SECRET = re.compile(r"\bsecrets\s*\.\s*(\w+)", re.IGNORECASE)
+# Any other use of the secrets context hides which secret is read.
+OPAQUE = re.compile(r"\bsecrets\b(?!\s*\.\s*\w)", re.IGNORECASE)
 
 
 def strings(node):
@@ -37,7 +39,7 @@ def strings(node):
 
 def secrets_in(node):
     found = set()
-    for text in strings(node):
+    for text in (e for s in strings(node) for e in EXPRESSION.findall(s)):
         found |= {s.upper() for s in SECRET.findall(text) if not NOT_SECRET.fullmatch(s.upper())}
         if OPAQUE.search(text):
             found.add("*")
@@ -98,6 +100,11 @@ def test_baseline_only_shrinks():
         ({"env": {"K": "${{ secrets.hf_token }}"}}, {"w.yaml j HF_TOKEN"}),
         ({"env": {"K": "${{ secrets['HF_TOKEN'] }}"}}, {"w.yaml j *"}),
         ({"env": {"K": "${{ toJSON(secrets) }}"}}, {"w.yaml j *"}),
+        ({"env": {"K": "${{ toJSON(secrets.*) }}"}}, {"w.yaml j *"}),
+        ({"env": {"K": "${{ join(secrets.*, ',') }}"}}, {"w.yaml j *"}),
+        ({"env": {"K": "${{ format('{0}}}', secrets) }}"}}, {"w.yaml j *"}),
+        ({"env": {"K": "${{ secrets . HF_TOKEN }}"}}, {"w.yaml j HF_TOKEN"}),
+        ({"steps": [{"run": "echo 'needs secrets (see docs)'"}]}, set()),
         ({"uses": "./.github/workflows/x.yaml", "secrets": "inherit"}, {"w.yaml j *"}),
         ({"environment": "github-pages", "env": {"K": "${{ secrets.A_KEY }}"}}, {"w.yaml j A_KEY"}),
         ({"environment": "${{ inputs.env }}", "env": {"K": "${{ secrets.A_KEY }}"}}, {"w.yaml j A_KEY"}),
