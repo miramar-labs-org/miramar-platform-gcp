@@ -2,30 +2,24 @@
 
 {{DESCRIPTION}}
 
-## Workflows
+## Deployment
 
-| Workflow          | Trigger | Description                                                           |
-| ----------------- | ------- | --------------------------------------------------------------------- |
-| Build and Push    | Manual  | Bake engine_l4/ into TRT-LLM image, push to GAR (GKE only)           |
-| Deploy            | Manual  | Deploy TRT-LLM to DGX (engine_gb10) or GKE (L4)                      |
-| Undeploy          | Manual  | Remove deployment; GKE also tears down GPU node pool                  |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
 
-## Quick start
+## Configure
 
-### DGX (no build needed)
-1. Fill `serving-config.yaml` — set `compression.project` and `compression.run_id`
-2. Ensure engine exists at `~/shared/huggingface-kfp/engines/<project>/<run_id>/engine_gb10/`
-3. Run **Deploy** (`host=dgx`)
-4. Port-forward and test:
-   ```bash
-   kubectl port-forward svc/trtllm 8000:8000 -n {{PROJECT_NAME}}
-   curl http://localhost:8000/v1/models
-   ```
-5. Run **Undeploy** when done
+1. Set `compression.project` and `compression.run_id` in `serving-config.yaml`
+2. Check that the engine exists at `~/shared/huggingface-kfp/engines/<project>/<run_id>/engine_gb10/` (DGX)
+   or `engine_l4/` (GKE)
 
-### GKE
-1. Run **Build and Push** to bake `engine_l4/` into a GAR image
-2. Run **Deploy** (`host=gke`, `image_tag=latest`)
-3. Run **Undeploy** when done
+After a deploy, port-forward and test:
 
-See [CLAUDE.md](CLAUDE.md) for detailed operating procedures.
+```bash
+kubectl port-forward svc/trtllm 8000:8000 -n {{PROJECT_NAME}}
+curl http://localhost:8000/v1/models
+```
+
+See [CLAUDE.md](CLAUDE.md) for details.

@@ -8,15 +8,10 @@ Triton's HTTP API on port 8000, which LiteLLM's triton provider routes to the mo
 
 ## Key files
 
-| File                               | Purpose                                                                                       |
-| ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `serving-config.yaml`              | Project config — base model, stable alias, adapter source (ft_project), Triton image tag     |
-| `Dockerfile.serve`                 | Triton+vLLM image — model repo and adapter baked in at build time; base model fetched at runtime |
-| `model_repo/model/config.pbtxt`    | Triton model config — Python backend, input/output tensor shapes                             |
-| `model_repo/model/1/model.py`      | vLLM TritonPythonModel — AsyncLLMEngine with LoRA support, compatible with LiteLLM triton provider |
-| `k8s/triton.yaml`                  | GKE manifest — namespace, deployment (Triton), ClusterIP service                             |
-| `k8s/triton-k3s.yaml`              | DGX K3s manifest — deployment (Triton, GHCR image pull), ClusterIP service                   |
-| `smoke_test_prompts.jsonl`         | 3–5 prompts to run after deploy to confirm model is responding                                |
+| File                       | Purpose                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `serving-config.yaml`      | Base model, stable alias, adapter source (`ft_project`), Triton image tag |
+| `smoke_test_prompts.jsonl` | Prompts to run after a deploy to confirm the model responds |
 
 ## Platform compatibility
 
@@ -28,33 +23,33 @@ Triton's HTTP API on port 8000, which LiteLLM's triton provider routes to the mo
 
 ## GPU cost
 
-The L4 spot GPU node pool is **not persistent** on GKE. It is expanded on every `deploy.yaml`
-(host=gke) run and torn down on every `undeploy.yaml` (host=gke) run. L4 spot costs ~$0.22/hr.
-Always run `undeploy.yaml` when done.
+On GKE, an L4 spot node pool (~$0.22/hr) exists only while a model is deployed. Always undeploy when done.
 
-On DGX K3s there is no node pool cost, but the GPU is occupied while the pod is running.
+On K3s (DGX), there is no node pool cost, but the GPU is occupied while the pod runs. Undeploy when done to free GPU memory for other workloads.
 
-## Workflows
+## Deployment
 
-| Workflow          | Inputs                         | Effect                                                                                    |
-| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| `build-push.yaml` | `host` (gke\|dgx, default: dgx) | Find latest gate-passing run, bake adapter + model repo into Triton image, push to registry |
-| `deploy.yaml`     | `host` (gke\|dgx), `image_tag` | Deploy Triton to target host, run smoke tests, register with model router                 |
-| `undeploy.yaml`   | `host` (gke\|dgx)             | Remove deployment; deregister from model router; GKE also restores GPU node pool          |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
+
+Never add a workflow, a GitHub App key or any other secret to this repo. Build and deploy logic
+belongs in the platform repo.
 
 ## Adapter source
 
-Same pattern as `serving-vllm`: adapter baked into the Docker image at build time.
-`build-push.yaml` reads `adapter.ft_project` from `serving-config.yaml`, scans
-`~/shared/huggingface-kfp/runs/<ft_project>/*/gate_result.json` for the latest gate-passing run,
-copies that adapter into `/adapter/` in the image.
+`adapter.ft_project` in `serving-config.yaml` names the ft-eval project. The adapter to serve is
+the most recent run in `~/shared/huggingface-kfp/runs/<ft_project>/*/gate_result.json` where
+`eval_passed == true` and `safety_passed == true`. If no run has passed the gate, there is
+nothing to serve: run the ft-eval pipeline first.
 
 ## Model router integration
 
 Unlike `serving-vllm` (which uses `openai/<name>`), this template uses LiteLLM's **triton provider**:
 
 ```yaml
-# Router entry generated from this project's Service annotations (set by deploy.yaml)
+# Router entry generated from this project's Service annotations
 - model_name: {{SERVED_MODEL_NAME}}    # client-facing alias
   litellm_params:
     model: triton/model                # Triton model directory name (always "model")
@@ -102,29 +97,18 @@ curl -X POST http://localhost:8000/v1/chat/completions \
 ## Cold-start time
 
 First deploy downloads the base model from HuggingFace Hub (~5–10 min for 7B models).
-Adapter and model repo are already in the image. Subsequent deploys on the same node are instant.
-Triton's ready probe uses `initialDelaySeconds: 180` to accommodate model loading.
+Allow for that in the readiness probe.
 
 ## Upgrading Triton image tag
 
-Update `triton.image_tag` in `serving-config.yaml` and the `FROM` line in `Dockerfile.serve`
-together, then re-run `build-push.yaml`. The current pinned version is `25.06-vllm-python-py3`.
+Update `triton.image_tag` in `serving-config.yaml`. The current pinned version is `25.06-vllm-python-py3`.
 
 ## Namespace
 
-The K8s namespace is `{{PROJECT_NAME}}`. Created idempotently by `deploy.yaml`.
-`undeploy.yaml` removes the entire namespace (deployment, service, secrets).
+The K8s namespace is `{{PROJECT_NAME}}`.
 
-## Secrets
+## Relation to `serving-triton-trtllm`
 
-`deploy.yaml` creates the `hf-token` K8s secret from `secrets.HF_TOKEN`.
-On DGX K3s, it also creates the `ghcr-pull` image pull secret.
-Ensure `HF_TOKEN` is set as a GitHub Actions secret on this repo (or inherited from org).
-
-## Stage 9 forward compatibility
-
-`serving-triton-trtllm` (Stage 9) uses the same model repo structure and deploy pattern.
-The only differences: base image (`trtllm-python-py3` vs `vllm-python-py3`),
-`model.py` implementation (TRT-LLM backend vs vLLM), and no adapter scanning
-(engine is baked from a compression project). The K8s manifests and workflow structure
-are identical — same health endpoints, same LiteLLM triton provider.
+`serving-triton-trtllm` exposes the same health endpoints and uses the same LiteLLM triton
+provider. It differs in base image (`trtllm-python-py3` vs `vllm-python-py3`) and backend, and it
+serves a compiled engine from a compression project instead of a LoRA adapter.

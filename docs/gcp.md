@@ -80,11 +80,11 @@ Running `scripts/gcp/lockdown-gpu.sh` with no flags is a read-only audit: GPU VM
 enabled APIs, quota, SA keys, powerful IAM roles, and the incident-window audit log.
 
 Project repos **never** bind to `gh-gke-cluster-ops` (it holds `container.admin` +
-`storage.admin`). A serving repo that deploys to GCP gets its own `github-deploy-*` SA: add
+`storage.admin`). A project repo that deploys to GCP gets its own `github-deploy-*` SA: add
 the repo to `PROJECT_NAMES` in `gcp/bootstrap-miramar-platform.zsh` and re-run it — the SA is
-WIF-bound to that one repo — then set it as the repo's `GCP_SERVICE_ACCOUNT` secret (Create
-Project prints the steps as a notice). Remove the repo from `PROJECT_NAMES` and delete the SA
-when the project is deleted. Bootstrap also revokes the legacy org-wide
+WIF-bound to that one repo — then set it as the repo's `GCP_SERVICE_ACCOUNT` secret.
+Serving repos hold config only and need none. Remove the repo from `PROJECT_NAMES` and delete
+the SA when the project is deleted. Bootstrap also revokes the legacy org-wide
 `attribute.repository_owner` principal if it finds one.
 
 If WIF auth fails with `iam.serviceAccounts.getAccessToken` denied, check that the calling
@@ -172,6 +172,8 @@ All subsequent deploys re-attach the existing cert — no wait.
 
 Both workflows support `workflow_call` so GKE serving deploy/undeploy workflows can
 wire the Gateway automatically. Also available as `workflow_dispatch` for manual use.
+GKE serving deploys are [paused](workflows.md#model-serving-serving--projects), so the serving
+steps below do not exist yet.
 
 **Typical session:**
 

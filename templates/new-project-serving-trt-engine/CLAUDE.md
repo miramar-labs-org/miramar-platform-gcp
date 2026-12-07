@@ -6,17 +6,16 @@
 
 ## Key files
 
-| File                       | Purpose                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `serving-config.yaml`      | Project config — compression project/run, HF model path for tokenizer                        |
-| `Dockerfile.serve`         | GKE image — engine_l4/ baked in at `/engine/` at build time                                 |
-| `k8s/trtllm-k3s.yaml`      | K3s manifest — engine + HF model hostPath volumes, `trtllm-serve --backend tensorrt`        |
-| `k8s/trtllm.yaml`          | GKE manifest — engine in image at `/engine/`, L4 nodeSelector                               |
-| `smoke_test_prompts.jsonl` | Prompts to run after deploy to confirm model is responding                                   |
+| File                       | Purpose                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `serving-config.yaml`      | Compression project/run, HF model path for the tokenizer |
+| `smoke_test_prompts.jsonl` | Prompts to run after a deploy to confirm the model responds |
 
 ## GPU cost
 
-L4 spot GPU node pool is not persistent on GKE. Expanded on every deploy (host=gke) run and torn down on every undeploy (host=gke) run.
+On GKE, an L4 spot node pool (~$0.22/hr) exists only while a model is deployed. Always undeploy when done.
+
+On K3s (DGX/AGX), there is no node pool cost, but the GPU is occupied while the pod runs. Undeploy when done to free GPU memory for other workloads.
 
 ## Engine architecture mapping
 
@@ -28,13 +27,15 @@ TRT-LLM engines are compiled for a specific GPU architecture. This template maps
 | `agx` | `sm87`     | `engine_sm87/` | AGX Orin sm_87  |
 | `gke` | `l4`       | `engine_l4/`   | GKE L4 sm_89    |
 
-## Workflows
+## Deployment
 
-| Workflow          | Inputs                                       | Effect                                                             |
-| ----------------- | -------------------------------------------- | ------------------------------------------------------------------ |
-| `build-push.yaml` | `run_id` (default: latest)                   | Stage engine_l4/, build TRT-LLM image with engine at /engine/, push to GAR |
-| `deploy.yaml`     | `host` (dgx\|agx\|gke), `run_id`, `image_tag` | Deploy TRT-LLM server (hostPath on K3s, baked image on GKE)      |
-| `undeploy.yaml`   | `host` (dgx\|agx\|gke)                      | Remove deployment; GKE also restores GPU node pool                 |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
+
+Never add a workflow, a GitHub App key or any other secret to this repo. Build and deploy logic
+belongs in the platform repo.
 
 ## serving-config.yaml fields
 
@@ -56,7 +57,7 @@ The engine dir must contain `rank0.engine` and `config.json`. Tokenizer files ar
 
 ## TRT-LLM runtime notes
 
-- **Image**: `nvcr.io/nvidia/tensorrt-llm/release:1.2.1` (pinned; requires `nvcr-pull` secret)
+- **Image**: `nvcr.io/nvidia/tensorrt-llm/release:1.2.1` (pinned)
 - **Binary**: `trtllm-serve` (not `python3 -m tensorrt_llm.serve` — that module has no `__main__`)
 - **Backend**: `--backend tensorrt` required for compiled engines; default is `pytorch`
 - **Batch size**: `--max_batch_size` is read from `engine/config.json build_config.max_batch_size` at deploy time; runtime value cannot exceed compile-time value
@@ -74,9 +75,3 @@ curl -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"engine","messages":[{"role":"user","content":"Hello"}],"max_tokens":200}'
 ```
-
-## Secrets required
-
-- `secrets.NGC_API_KEY` — for pulling nvcr.io/nvidia/tensorrt-llm (K3s targets)
-- `secrets.WIF_PROVIDER` / `secrets.GCP_SERVICE_ACCOUNT` — GCP auth
-- `secrets.SERVING_APP_CLIENT_ID` / `secrets.SERVING_APP_KEY` — mint a 1-hour `miramar-serving-app` App token (repo variables, platform workflow dispatch); copied into this repo by Create Project

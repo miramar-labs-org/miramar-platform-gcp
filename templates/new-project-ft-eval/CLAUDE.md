@@ -187,8 +187,7 @@ Already implemented. Verify the metric keys it reads (`baseline_accuracy`, `post
 On gate pass, writes `gate_result.json` to the HF cache PVC at:
 `/root/.cache/huggingface/runs/{pipeline_name}/{run_id}/gate_result.json`
 
-This file is picked up by the serving project's `build-push.yaml` to find the latest
-gate-passing adapter and bundle it into the Docker image.
+Serving uses this file to find the latest gate-passing adapter.
 
 ### Edit → build → deploy cycle
 

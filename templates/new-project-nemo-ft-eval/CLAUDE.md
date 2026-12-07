@@ -128,7 +128,7 @@ On gate pass, `deployment_gate` writes `gate_result.json` to:
 /root/.cache/huggingface/runs/{pipeline_name}/{run_id}/gate_result.json
 ```
 
-This file is consumed by `serving-vllm`'s `build-push.yaml` — no changes needed there.
+Serving uses this file to find the latest gate-passing adapter, as for `ft-eval`.
 
 ## Workflows
 

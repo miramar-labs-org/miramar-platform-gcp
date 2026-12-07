@@ -37,13 +37,13 @@ inference workloads across local GPU systems and cloud infrastructure.
 | kfp-eval pipeline type                           | ✅ Done        | Model bakeoff; N LLMs × M serving modes; gates + fixed LLM-as-judge; MinIO dataset; MLflow leaderboard |
 | kfp-nemo-curator pipeline type                        | ✅ Done        | 6-step NeMo Curator data-curation; CPU+GPU (RAPIDS cuDF dedup)         |
 | Adapter publish → GCS manifest                   | ✅ Done        | `publish-adapter.yaml`; `eval_passed` + `safety_passed` gate           |
-| vLLM LoRA adapter serving (DGX/AGX/GKE)          | ✅ Done        | `serving-vllm` template; LoRA adapter baked into image; L4 spot on GKE |
-| NIM serving (DGX/AGX/GKE)                        | ✅ Done        | `serving-nim` template; stock NGC NIM images; nvcr-pull secret         |
-| FP8-quantized vLLM serving (DGX/AGX/GKE)         | ✅ Done        | `serving-trt-fp8` template; `--quantization=fp8` via vLLM              |
-| TRT-LLM engine serving (DGX/AGX/GKE)             | ✅ Done        | `serving-trt-engine` template; `tensorrt_llm.serve`; per-arch engines  |
+| vLLM LoRA adapter serving (DGX/AGX/GKE)          | ⏸ Paused      | `serving-vllm` template; LoRA adapter baked into image; L4 spot on GKE |
+| NIM serving (DGX/AGX/GKE)                        | ⏸ Paused      | `serving-nim` template; stock NGC NIM images; nvcr-pull secret         |
+| FP8-quantized vLLM serving (DGX/AGX/GKE)         | ⏸ Paused      | `serving-trt-fp8` template; `--quantization=fp8` via vLLM              |
+| TRT-LLM engine serving (DGX/AGX/GKE)             | ⏸ Paused      | `serving-trt-engine` template; `tensorrt_llm.serve`; per-arch engines  |
 | Model router service (K3s)                       | ✅ Done        | LiteLLM proxy in `model-router` ns; single `/v1` across multiple backends; `deploy-model-router.yaml` |
-| Triton + vLLM serving (DGX/GKE)                 | ✅ Done        | `serving-triton-vllm` template; Triton Python backend; AsyncLLMEngine; LoRA support |
-| Triton + TRT-LLM serving (DGX/GKE)              | ✅ Done        | `serving-triton-trtllm` template; Triton Python backend; synchronous TRT-LLM LLM API; baked engine |
+| Triton + vLLM serving (DGX/GKE)                 | ⏸ Paused      | `serving-triton-vllm` template; Triton Python backend; AsyncLLMEngine; LoRA support |
+| Triton + TRT-LLM serving (DGX/GKE)              | ⏸ Paused      | `serving-triton-trtllm` template; Triton Python backend; synchronous TRT-LLM LLM API; baked engine |
 | Platform dashboard (GitHub Pages)                | ✅ Done        | Hourly refresh; per-machine service badges; project table              |
 | Nsight profiling of vLLM serving                 | 📋 Planned     | Profile vLLM on GKE L4 via Nsight Operator pod injection               |
 | Inference optimization pipeline (`kfp-optimize`) | 📋 Planned     | Prune → distill → quantize (FP8) on DGX; KFP pipeline type             |
@@ -124,8 +124,8 @@ Stages 1–2 are the current implemented arc; Stage 3 is the planned optimisatio
 
 **PHI boundary**: PHI never leaves DGX. Only approved non-PHI model artifacts
 (`manifest.json`, LoRA adapter weights, quantized checkpoints) are pushed to GCS.
-The GCS manifest carries `eval_passed` and `safety_passed` flags — `deploy.yaml`
-will refuse to serve any artifact that failed either gate.
+The GCS manifest carries `eval_passed` and `safety_passed` flags. Serving
+deploys (paused until they run from this repo) must refuse any artifact that failed either gate.
 
 ---
 
@@ -226,12 +226,12 @@ GitHub is the source-of-truth control plane:
 | Type                 | Topic tag                      | Host badge      | Status         | Description                                                                              |
 | -------------------- | ------------------------------ | --------------- | -------------- | ---------------------------------------------------------------------------------------- |
 | `ft-eval`            | `miramar-ft-eval`              | dgx / agx       | ✅ Done        | 6-step eval-first fine-tuning + eval pipeline (KFP v2)                                   |
-| `serving-vllm`       | `miramar-llm-serving-vllm`     | dgx / agx / gcp | ✅ Done        | vLLM + LoRA adapter serving on DGX/AGX (K3s) or GKE L4 spot                             |
-| `serving-nim`        | `miramar-serving-nim`          | dgx / agx / gcp | ✅ Done        | Stock NGC NIM model serving on DGX/AGX (K3s) or GKE L4 spot                             |
-| `serving-trt-fp8`    | `miramar-serving-trt-fp8`      | dgx / agx / gcp | ✅ Done        | FP8-quantized checkpoint served via vLLM on DGX/AGX (K3s) or GKE L4 spot                |
-| `serving-trt-engine`      | `miramar-serving-trt-engine`       | dgx / agx / gcp | ✅ Done    | Compiled TRT-LLM engine served via `tensorrt_llm.serve` on DGX/AGX (K3s) or GKE L4 spot |
-| `serving-triton-vllm`     | `miramar-serving-triton-vllm`      | dgx / gcp       | ✅ Done    | Triton Python backend + vLLM AsyncLLMEngine; LoRA adapter; DGX K3s or GKE L4 spot (no AGX) |
-| `serving-triton-trtllm`   | `miramar-serving-triton-trtllm`    | dgx / gcp       | ✅ Done    | Triton Python backend + TRT-LLM LLM API; baked engine (engine_gb10/engine_l4); ~30s start; no AGX |
+| `serving-vllm`       | `miramar-llm-serving-vllm`     | dgx / agx / gcp | ⏸ Paused      | vLLM + LoRA adapter serving on DGX/AGX (K3s) or GKE L4 spot                             |
+| `serving-nim`        | `miramar-serving-nim`          | dgx / agx / gcp | ⏸ Paused      | Stock NGC NIM model serving on DGX/AGX (K3s) or GKE L4 spot                             |
+| `serving-trt-fp8`    | `miramar-serving-trt-fp8`      | dgx / agx / gcp | ⏸ Paused      | FP8-quantized checkpoint served via vLLM on DGX/AGX (K3s) or GKE L4 spot                |
+| `serving-trt-engine`      | `miramar-serving-trt-engine`       | dgx / agx / gcp | ⏸ Paused  | Compiled TRT-LLM engine served via `tensorrt_llm.serve` on DGX/AGX (K3s) or GKE L4 spot |
+| `serving-triton-vllm`     | `miramar-serving-triton-vllm`      | dgx / gcp       | ⏸ Paused  | Triton Python backend + vLLM AsyncLLMEngine; LoRA adapter; DGX K3s or GKE L4 spot (no AGX) |
+| `serving-triton-trtllm`   | `miramar-serving-triton-trtllm`    | dgx / gcp       | ⏸ Paused  | Triton Python backend + TRT-LLM LLM API; baked engine (engine_gb10/engine_l4); ~30s start; no AGX |
 | `kfp-rag`            | `miramar-kfp-rag`              | dgx             | ✅ Done        | RAG pipeline: ingest_documents → retrieval_eval → generation_eval → faithfulness_eval → safety_eval → deployment_gate (CPU-only, Qdrant, LLM-as-judge) |
 | `kfp-eval`           | `miramar-kfp-eval`            | dgx             | ✅ Done        | Model bakeoff: load_dataset → per candidate (serve_model → task harnesses → teardown_model) → judge_and_score → report. Ranks N LLMs × M serving modes (ollama / guided vLLM) with deterministic gates + a fixed 1–5 LLM-as-judge; MinIO-frozen dataset; MLflow leaderboard |
 | `kfp-nemo-curator`        | `miramar-kfp-nemo-curator`          | dgx             | ✅ Done        | NeMo Curator data-curation: preflight_check → extract_text → quality_filter → deduplication → pii_redaction → curator_report (CPU + GPU via RAPIDS cuDF) |
@@ -253,7 +253,7 @@ GitHub is the source-of-truth control plane:
 | Local AI services      | `dgx`                 | NeMo, KFP, MLflow, Qdrant, Nsight Operator deploy/undeploy       |
 | NIM / Ollama           | `dgx` / `agx`         | Deploy, undeploy, model swap with rollback (AGX: Ollama only)    |
 | Project lifecycle      | `dgx`                 | Create Project, Delete Project                                   |
-| vLLM serving           | `ubuntu-latest` (WIF) | build-push, deploy (expand GPU → rollout → smoke test), undeploy |
+| Model serving          | —                     | Paused: deploys move from project repos into this repo |
 | Adapter publish        | `dgx`                 | publish-adapter.yaml — eval gate → GCS manifest                  |
 | Dashboard              | `ubuntu-latest`       | Deploy GitHub Pages dashboard (hourly + on state-change)         |
 

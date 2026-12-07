@@ -171,7 +171,7 @@ Add a row to the **Create Project** workflow table describing the new type:
 ## 5. `docs/workflows.md`
 
 Update the Create Project entry and the **Project types** table (add a row for the new type).
-Add per-project workflow rows under the **Model serving** section if the new type has deploy/undeploy workflows.
+A `serving-*` type must be config only: no workflows, secrets or manifests in the template (`tests/test_serving_templates.py` enforces it).
 
 ---
 
@@ -196,7 +196,7 @@ If the new type introduces a new operator area (e.g. a new serving mechanism), a
 - [ ] `create-project.yaml` — input enum, badge, packages, blog body, summary
 - [ ] `generate-dashboard.sh` — topic detection, badge CSS, New Project modal option
 - [ ] `CLAUDE.md` — Create Project table row
-- [ ] `docs/workflows.md` — Create Project entry + Project types table row + serving workflow rows
+- [ ] `docs/workflows.md` — Create Project entry + Project types table row
 - [ ] `docs/architecture.md` — capability row + project types row
 - [ ] `docs/index.md` — source-of-truth map row (if new operator area)
 - [ ] Deploy dashboard after merge to pick up the new badge colour

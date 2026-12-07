@@ -59,3 +59,8 @@ jobs:
 
       - name: Check local Markdown links
         run: python3 scripts/docs/check-links.py
+
+      - name: Check serving templates stay config only
+        run: |
+          python3 -m pip install --quiet pytest==8.4.2
+          python3 -m pytest -q tests

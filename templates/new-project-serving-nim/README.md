@@ -2,25 +2,25 @@
 
 {{DESCRIPTION}}
 
-## Workflows
+## Deployment
 
-| Workflow  | Trigger | Description                                        |
-| --------- | ------- | -------------------------------------------------- |
-| Deploy    | Manual  | Pull NIM image from nvcr.io and deploy to DGX/GKE |
-| Undeploy  | Manual  | Remove deployment; GKE also tears down GPU node pool |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
 
-## Quick start
+## Configure
 
-1. Fill in `serving-config.yaml` — set `nim.org`, `nim.model_name`, and image tags
-2. Run **Deploy** (`host=dgx` or `host=gke`)
-3. Port-forward and test:
-   ```bash
-   kubectl port-forward svc/nim 8000:8000 -n {{PROJECT_NAME}}
-   curl http://localhost:8000/v1/models
-   ```
-4. Run **Undeploy** when done
+Fill in `serving-config.yaml`: set `nim.org`, `nim.model_name` and the image tags.
 
-See [CLAUDE.md](CLAUDE.md) for detailed operating procedures.
+After a deploy, port-forward and test:
+
+```bash
+kubectl port-forward svc/nim 8000:8000 -n {{PROJECT_NAME}}
+curl http://localhost:8000/v1/models
+```
+
+See [CLAUDE.md](CLAUDE.md) for details.
 
 ## DGX Spark Compatible NIMs
 

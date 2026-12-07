@@ -149,72 +149,28 @@ See [dgx.md](dgx.md), [../dgx/k3s/](../dgx/k3s/),
 | `kfp`              | KFP v2 pipeline stub, notebook, `deploy-kfp.yaml` / `undeploy-kfp.yaml` workflows + CI badges                                                                                                                                                                                                                                                                                                         | `kfp>=2.0.0`                               |
 | `ft-eval`          | KFP v2 eval-first fine-tuning pipeline: 8-stage pipeline (download_model → prepare_dataset → baseline_eval → baseline_safety_eval → fine_tune → post_finetune_eval → safety_eval → deployment_gate), config-driven via `config.yaml` + `formatters.py` + `loaders.py`, Build cell to regenerate `pipeline.py`, `deploy-to-kfp.yaml` / `undeploy-from-kfp.yaml` workflows + CI badges. Topic tag `miramar-ft-eval`. | `kfp>=2.0.0`                               |
 | `nemo-ft-eval`     | NeMo Customizer fine-tuning + eval pipeline: 9-stage pipeline (download_model → prepare_dataset → baseline_eval → baseline_safety_eval → fine_tune → export_adapter → post_finetune_eval → safety_eval → deployment_gate), async NeMo Customizer job, `nemo2hf` checkpoint export, `deploy-to-kfp.yaml` / `undeploy-from-kfp.yaml` workflows + CI badges. Topic tag `miramar-nemo-ft-eval`. | `kfp>=2.0.0 kfp-kubernetes nemo-microservices` |
-| `serving-vllm`     | vLLM LoRA adapter serving on GKE L4 spot: `serving-config.yaml` (base model, stable alias, manifest URI), `Dockerfile.serve`, `k8s/vllm.yaml` (init container pulls adapter from GCS, main container runs vLLM), `build-push.yaml` / `deploy.yaml` / `undeploy.yaml` workflows + CI badges, `smoke_test_prompts.jsonl`                                                                                      | —                                          |
-| `serving-nim`      | Stock NGC NIM model serving on DGX/AGX/GKE: `serving-config.yaml` (NIM org/model/image tags), `k8s/nim-k3s.yaml` (K3s, nvcr-pull secret, NIM cache hostPath), `k8s/nim.yaml` (GKE, emptyDir cache), `deploy.yaml` / `undeploy.yaml` workflows + CI badges, `smoke_test_prompts.jsonl`. No build step — pulls NGC image at deploy time.                                                                        | —                                          |
-| `serving-llm-nim`  | Model serving on DGX via NVIDIA Multi-LLM NIM (`nvcr.io/nim/nvidia/llm-nim`). Two modes auto-detected from `model.model_path` in `serving-config.yaml`: **local** (`/abs/path` → `k8s/nim-local-k3s.yaml`, hostPath volume mount, TRT-LLM engine compiled on first start and cached in `~/shared/nim-cache`) / **hf** (`hf://org/model` or `org/model` → `k8s/nim-hf-k3s.yaml`, NIM downloads weights). **GB10 (DGX Spark) supports local mode only** — HF mode requires NGC-hosted GPU profiles which do not exist for GB10. Sets `DGX_SERVING_ACTIVE` on success. DGX K3s only — no GKE target. Naming convention: `<model-descriptor>-serving-llm-nim`. | —                                          |
-| `serving-trt-fp8`  | FP8-quantized HF checkpoint served via vLLM on DGX/AGX/GKE: `serving-config.yaml` (compression project + run_id, vLLM flags), `Dockerfile.serve` (bakes quantized model into image for GKE), `k8s/vllm-trt-fp8-k3s.yaml` (K3s, model hostPath from `~/shared/huggingface-kfp/quantization/`), `k8s/vllm-trt-fp8.yaml` (GKE, GAR image), `build-push.yaml` (GKE only) / `deploy.yaml` / `undeploy.yaml`. | —                                          |
-| `serving-trt-engine` | Compiled TRT-LLM engine served via `tensorrt_llm.serve` on DGX/AGX/GKE: `serving-config.yaml` (compression project + run_id), GPU-arch engine subdirs (`engine_gb10/` DGX, `engine_sm87/` AGX, `engine_l4/` GKE) under `~/shared/huggingface-kfp/engines/`, `k8s/trtllm-k3s.yaml` (K3s, nvcr-pull secret, engine hostPath), `Dockerfile.serve` + `build-push.yaml` (GKE only) / `deploy.yaml` / `undeploy.yaml`. | —                                      |
-| `serving-triton-vllm` | Triton Inference Server + vLLM Python backend on DGX/GKE (no AGX — `vllm-python-py3` not validated for Orin arm64): `serving-config.yaml` (base model, LoRA adapter ft_project, Triton image tag, vLLM flags), `model_repo/model/config.pbtxt` (Triton Python backend, fixed `name: "model"`), `model_repo/model/1/model.py` (AsyncLLMEngine in background event loop thread; LoRARequest from `/adapter/`), `Dockerfile.serve`, `k8s/triton.yaml` (GKE, emptyDir HF cache), `k8s/triton-k3s.yaml` (DGX K3s, GHCR image, hostPath), `build-push.yaml` / `deploy.yaml` / `undeploy.yaml`. Health: `/v2/health/ready`. LiteLLM: `model: triton/model`, no `/v1` suffix. | — |
-| `serving-triton-trtllm` | Triton Inference Server + TRT-LLM Python backend on DGX/GKE (no AGX): `serving-config.yaml` (compression project + run_id, no adapter), `model_repo/model/1/model.py` (synchronous TRT-LLM `LLM` API — no threading), `Dockerfile.serve` (bakes GPU-arch engine: `engine_l4/` for GKE wsl2, `engine_gb10/` for DGX), `k8s/triton.yaml` / `k8s/triton-k3s.yaml`, `build-push.yaml` / `deploy.yaml` / `undeploy.yaml`. Starts in ~30s (no HF download). VRAM tracked via `DGX_TRITON_VRAM_GB`. | — |
+| `serving-vllm` | **Paused, config only.** vLLM + LoRA adapter on DGX or GKE L4 spot: base model, stable alias, adapter source (`ft_project`) |
+| `serving-nim` | **Paused, config only.** Stock NGC NIM model on DGX or GKE L4 spot: NIM org, model and image tags |
+| `serving-llm-nim` | **Paused, config only.** NVIDIA Multi-LLM NIM (`nvcr.io/nim/nvidia/llm-nim`) on DGX. `model.model_path` selects the mode: **local** (absolute path to merged weights) or **hf** (HuggingFace model) |
+| `serving-trt-fp8` | **Paused, config only.** FP8-quantized HF checkpoint via vLLM on DGX or GKE: compression project + run ID, vLLM flags |
+| `serving-trt-engine` | **Paused, config only.** Compiled TRT-LLM engine via `tensorrt_llm.serve` on DGX or GKE: compression project + run ID; engines are per GPU arch |
+| `serving-triton-vllm` | **Paused, config only.** Triton Inference Server + vLLM Python backend on DGX or GKE (no AGX): base model, adapter source, Triton image tag |
+| `serving-triton-trtllm` | **Paused, config only.** Triton Inference Server + TRT-LLM Python backend on DGX or GKE (no AGX): compression project + run ID, no adapter |
 | `kfp-rag`          | KFP v2 RAG pipeline with eval-first design: 6-stage pipeline (ingest_documents → retrieval_eval → generation_eval → faithfulness_eval → safety_eval → deployment_gate), Qdrant-backed (`BAAI/bge-small-en-v1.5` CPU embeddings), LLM-as-judge scoring (RAGAS-style metrics — faithfulness, citation coverage, safety — no `ragas` package), MLflow per-stage logging, optional LangSmith tracing, `deploy-to-kfp.yaml` / `undeploy-from-kfp.yaml` workflows + CI badges. ingest_documents and deployment_gate are fully implemented; the four eval steps are USER CODE BLOCKs with patterns in `WORKBOOK.md`. Topic tag `miramar-rag`. | `kfp>=2.0.0 kfp-kubernetes langchain langchain-text-splitters langchain-qdrant langsmith qdrant-client sentence-transformers` |
 | `kfp-eval`         | KFP v2 model bakeoff: `load_dataset` → per candidate (`serve_model` → task harnesses → `teardown_model`) → `judge_and_score` → `report`. Ranks N candidate LLMs × M serving modes (`ollama` = shared Ollama evict/preload; `guided` = transient vLLM Deployment, xgrammar + fp8) against a MinIO-frozen eval set, scored with deterministic per-task gates + a fixed 1–5 LLM-as-judge and a weighted composite. Notebook-driven build (`kfp_step` / `kfp_pipeline` tagged cells → `pipeline.py`); `matrix = models × serving_modes` unrolled serially at build time. `evallib/{scoring,rubric}.py` are pure + unit-tested and `# inline:`-spliced into `judge_and_score`. `scripts/export_dataset.py` freezes a LangSmith trace slice → MinIO. Winner logged to MLflow + `runs/RUNS.md`. `example_harness` ships as the reference — replace with real tasks. `guided` mode needs `kubectl apply -f manifests/bakeoff-rbac.yaml` once. `deploy-to-kfp.yaml` / `undeploy-from-kfp.yaml` workflows + CI badges. Topic tag `miramar-kfp-eval`. | `kfp>=2.0.0 kfp-kubernetes openai langsmith boto3 mlflow pandas pyyaml` |
 | `kfp-nemo-curator`      | KFP v2 NeMo Curator data-curation pipeline: 6-stage pipeline (preflight_check → extract_text → quality_filter → deduplication → pii_redaction → curator_report). CPU stages use `python:3.11-slim`; GPU stages (`quality_filter`, `deduplication`) use `nvcr.io/nvidia/pytorch:26.04-py3` + RAPIDS cuDF backend via `nemo-curator[cuda12x]` from `pypi.nvidia.com`. MLflow per-stage metrics (docs_in/out, rejection_rate, exact/fuzzy_removed, PII instances). preflight_check and curator_report are fully implemented; the four curation steps are USER CODE BLOCKs with patterns in `WORKBOOK.md`. RAPIDS arm64 wheel availability is the key first-run risk — see WORKBOOK.md fallback. Topic tag `miramar-curator`. | `kfp>=2.0.0 kfp-kubernetes nemo-curator trafilatura ftfy presidio-analyzer presidio-anonymizer spacy` |
 
 ### Model serving (serving-* projects)
 
-Per-project workflows in every `serving-vllm` repo:
+**Paused.** Serving project repos are config only: `serving-config.yaml`, `smoke_test_prompts.jsonl`,
+`README.md` and `CLAUDE.md`. They hold no workflows, images, manifests or secrets. Builds and
+deploys will run from this repo and read the project's `serving-config.yaml`. Until those
+workflows exist, Create Project refuses `serving-*` types and there is no supported way to deploy
+one.
 
-| Workflow       | File              | Runner | Purpose                                                                                                                                                                                              |
-| -------------- | ----------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build and Push | `build-push.yaml` | `wsl2` | Build `Dockerfile.serve` (amd64 for GKE), push to GAR as `:latest` + commit SHA tag                                                                                                                  |
-| Deploy         | `deploy.yaml`     | `wsl2` | Resolve + validate manifest (blocks if `eval_passed` or `safety_passed` is false), expand L4 spot GPU pool, apply `k8s/vllm.yaml`, wait for rollout, run smoke tests from `smoke_test_prompts.jsonl` |
-| Undeploy       | `undeploy.yaml`   | `wsl2` | Delete deployment and service, trigger `gke-restore-gpu.yaml` to tear down the GPU pool and stop costs                                                                                               |
-
-Per-project workflows in every `serving-nim` repo:
-
-| Workflow | File             | Runner             | Purpose                                                                                                    |
-| -------- | ---------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Deploy   | `deploy.yaml`    | `dgx` / `agx` / `ubuntu-latest` | Pull NGC NIM image, create `nvcr-pull` secret, deploy to K3s or GKE, 30-min rollout wait, smoke tests |
-| Undeploy | `undeploy.yaml`  | `dgx` / `agx` / `ubuntu-latest` | Delete `nim` deployment + service; GKE also triggers `gke-restore-gpu.yaml`                            |
-
-Per-project workflows in every `serving-llm-nim` repo:
-
-| Workflow | File            | Job ID               | Runner | Purpose                                                                                                                                                         |
-| -------- | --------------- | -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy   | `deploy.yaml`   | `deploy-llm-nim-dgx` | `dgx`  | Read `serving-config.yaml`, detect mode (local vs hf), preflight (verify path or log HF model ID, `chmod 777` nim-cache), unserve Ollama, apply manifest, 60-min rollout wait, smoke test, set `DGX_SERVING_ACTIVE=true`, wire Open WebUI backend |
-| Undeploy | `undeploy.yaml` | `undeploy-llm-nim-dgx` | `dgx` | Delete `nim` deployment + service, set `DGX_SERVING_ACTIVE=false`, clear Open WebUI backend URL                                                                |
-
-Per-project workflows in every `serving-trt-fp8` repo:
-
-| Workflow       | File              | Runner             | Purpose                                                                                                                      |
-| -------------- | ----------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Build and Push | `build-push.yaml` | `wsl2`             | Resolve FP8 quantized checkpoint from `~/shared/huggingface-kfp/quantization/`, build `Dockerfile.serve`, push to GAR       |
-| Deploy         | `deploy.yaml`     | `dgx` / `agx` / `ubuntu-latest` | Mount quantized model via hostPath (K3s) or GAR image (GKE), deploy vLLM with `--quantization=fp8`, smoke tests |
-| Undeploy       | `undeploy.yaml`   | `dgx` / `agx` / `ubuntu-latest` | Delete `vllm` deployment + service; GKE also triggers `gke-restore-gpu.yaml`                                     |
-
-Per-project workflows in every `serving-trt-engine` repo:
-
-| Workflow | File             | Runner             | Purpose                                                                                                                           |
-| -------- | ---------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Build and Push | `build-push.yaml` | `wsl2`       | Resolve `engine_l4/` artifact from `~/shared/huggingface-kfp/engines/`, build `Dockerfile.serve`, push to GAR (GKE only)        |
-| Deploy   | `deploy.yaml`    | `dgx` / `agx` / `ubuntu-latest` | Mount engine via hostPath (K3s: `engine_gb10/` DGX, `engine_sm87/` AGX) or GAR image (GKE), serve via `tensorrt_llm.serve` |
-| Undeploy | `undeploy.yaml`  | `dgx` / `agx` / `ubuntu-latest` | Delete `trtllm` deployment + service; GKE also triggers `gke-restore-gpu.yaml`                                             |
-
-Per-project workflows in every `serving-triton-vllm` repo:
-
-| Workflow       | File              | Runner                  | Purpose                                                                                                                                                                                    |
-| -------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Build and Push | `build-push.yaml` | `wsl2` (GKE) / `dgx`   | Scan ft-eval project for gate-passing adapter, build `Dockerfile.serve` (adapter + model_repo), push to GAR (GKE, amd64) or GHCR (DGX). No AGX build target.                              |
-| Deploy         | `deploy.yaml`     | `ubuntu-latest` / `dgx` | Expand L4 spot pool (GKE) or unserve Ollama (DGX), apply `k8s/triton.yaml` / `triton-k3s.yaml`, wait rollout, smoke test `/v2/models/model/generate`, register `triton/model` in router |
-| Undeploy       | `undeploy.yaml`   | `ubuntu-latest` / `dgx` | Deregister from model router BEFORE deleting namespace; GKE also triggers `gke-restore-gpu.yaml`; clears `DGX_SERVING_ACTIVE` / `GKE_SERVING_ACTIVE`                                      |
-
-Per-project workflows in every `serving-triton-trtllm` repo:
-
-| Workflow       | File              | Runner                  | Purpose                                                                                                                                                                                    |
-| -------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Build and Push | `build-push.yaml` | `wsl2` (GKE) / `dgx`   | Locate GPU-arch engine (`engine_l4/` for GKE, `engine_gb10/` for DGX) in `~/shared/huggingface-kfp/engines/`, stage into build context, build `Dockerfile.serve`, push to GAR or GHCR    |
-| Deploy         | `deploy.yaml`     | `ubuntu-latest` / `dgx` | Expand L4 spot pool (GKE) or unserve Ollama (DGX), apply Triton manifests, wait rollout (~30s cold start), smoke test, register `triton/model` in router; tracks `DGX_TRITON_VRAM_GB`    |
-| Undeploy       | `undeploy.yaml`   | `ubuntu-latest` / `dgx` | Deregister from model router BEFORE deleting namespace; GKE also triggers `gke-restore-gpu.yaml`; clears `DGX_TRITON_VRAM_GB=0`                                                           |
+`tests/test_serving_templates.py` (run by PR Checks) fails if a serving template gains a workflow,
+a secret or any file beyond those four. The earlier per-project workflows, Dockerfiles and
+manifests are in git history (before the commit that added that test).
 
 **Publish adapter** — in `ft-eval` projects (after a gate-passed KFP run):
 
@@ -222,7 +178,7 @@ Per-project workflows in every `serving-triton-trtllm` repo:
 | ---------------------- | ---------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Publish Adapter to GCS | `publish-adapter.yaml` | `dgx`  | Extract eval metrics, generate `manifest.json` + `model_card.md`, upload full bundle to `gs://miramar-platform-ft-adapters/<project>/<run>/` |
 
-The `manifest.json` is the stable contract between FT and serving projects. Set `adapter.manifest_uri` in `serving-config.yaml` after publishing, then trigger `deploy.yaml`.
+The `manifest.json` is the stable contract between FT projects and serving.
 
 ### Python environment
 
