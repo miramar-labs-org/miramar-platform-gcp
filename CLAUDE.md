@@ -34,6 +34,7 @@ nsight-ape-webhook/ # Mutating admission webhook: reconciles Nsight injection (p
 dgx/               # DGX Spark host config and local tooling
   k3s/             # k3s workload manifests + deploy/verify scripts (NeMo, NIM, MLflow, Qdrant, Kubeflow, Nsight)
   ollama/          # Ollama deploy/undeploy scripts and model catalog
+  hardened-runner/ # Sandboxed GHA runner in testing: install/uninstall scripts, service, break-out test
   systemd/         # Systemd user service unit files + install/uninstall scripts
 agx/               # AGX Orin host config (legacy — AGX is Ollama-only, see docs/agx.md)
   k3s/             # NeMo hosts file and AGX-specific configs (unused; kept for restore)
@@ -168,6 +169,8 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Build Nsight APE Webhook Image | `build-nsight-ape-webhook.yml`    | Build + push multi-arch `nsight-ape-webhook` image to GHCR (mutating webhook that reconciles Nsight injection with PSS-hardened KFP pods) |
 | Repo Code Quality            | `repo-quality-manual.yaml`          | Run formatters/linters in check mode (or `fix_mode=true`)            |
 | PR Checks                    | `pr-checks.yaml`                    | Runs on every PR to `main`; fails on a feature-branch `push` trigger, a broken local doc link, a secret in the files or commits, or a failing test in `tests/` |
+| Runner Breakout Test         | `runner-breakout-test.yaml`         | Try to break out of the hardened DGX runner (`dgx/hardened-runner/`, label `dgx-hardened-test`); fails if any attempt works |
+| Hardened Runner CI           | `hardened-runner-ci.yaml`           | On PRs that change `dgx/hardened-runner/`: install it on a GitHub-hosted machine and run the break-out test in its sandbox |
 | Org Traffic Report           | `org-traffic-report.yaml`           | Daily cron (13:00 UTC) + dispatch; runs `scripts/org-traffic-report.sh` (Slack traffic digest) |
 
 **Platform state repo variables** (NIM/Ollama current model + VRAM, read by dashboard):

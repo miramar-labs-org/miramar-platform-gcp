@@ -98,6 +98,58 @@ The host mints the registration token with the `miramar-runner-registrar` GitHub
 Workflows get everything else per job from secrets: `HF_TOKEN`, `MIRAMAR_ORG_GHCR_PAT`, and a
 1-hour App token for GitHub API writes (`docs/configuration.md`).
 
+## Hardened runner (DGX, in testing)
+
+The replacement for the container runner above on the DGX. It runs beside the container runner with its own
+label, `dgx-hardened-test`, and takes only the break-out test until the rest of the plan is done.
+
+| File | Purpose |
+| --- | --- |
+| `dgx/hardened-runner/install.sh` | Install, register or upgrade. Run by hand with `sudo` |
+| `dgx/hardened-runner/uninstall.sh` | Remove the service, files and account |
+| `dgx/hardened-runner/gh-runner.service` | The sandboxed system service |
+| `dgx/hardened-runner/breakout_test.py` | Tries every way out; used by the two workflows below |
+| [runner-breakout-test.yaml](../.github/workflows/runner-breakout-test.yaml) | Runs the break-out test on the DGX runner |
+| [hardened-runner-ci.yaml](../.github/workflows/hardened-runner-ci.yaml) | Runs it on a throwaway GitHub machine for each PR that changes these files |
+
+What a job gets:
+
+- The `gh-runner` account: no `sudo`, login shell, extra groups or root capabilities.
+- A read-only system without home folders, cluster files or host sockets such as Docker's. It can
+  read the runner program but not change it.
+- The internet only. This machine, the LAN, the pod network and the tailnet are closed, because some
+  local ports need no login: the `kubectl proxy` on `127.0.0.1:8001` is cluster admin.
+- A clean start. The runner takes one job, exits and restarts. The restart kills leftover processes
+  and wipes the work folder, home folder, temp folders and runner logs.
+
+Known limits:
+
+- A job runs as the same account as the runner, so it can read the runner's own GitHub registration
+  key. Only list reviewed workflows on `main` in the runner group. If a job is ever suspect,
+  uninstall and register again.
+- Self-update is off, because the program files are read-only. GitHub stops sending jobs to a runner
+  that is more than 30 days behind a release, so update `VERSION` and `SHA256` in `install.sh` and
+  run it again at least monthly.
+- There is no cluster, GPU or image-build access yet.
+
+Install:
+
+```sh
+gh api -X POST orgs/miramar-labs-org/actions/runners/registration-token --jq .token \
+  | sudo dgx/hardened-runner/install.sh
+```
+
+That needs the `admin:org` scope (`gh auth refresh -s admin:org`). Add `--group <name>` to use a
+runner group other than `Default`. Then add
+`miramar-labs-org/miramar-platform-gcp/.github/workflows/runner-breakout-test.yaml@refs/heads/main`
+to the group's selected workflows and run **Runner Breakout Test**.
+
+Remove:
+
+```sh
+sudo dgx/hardened-runner/uninstall.sh   # prints the command that takes it off GitHub
+```
+
 ## DGX volume mounts
 
 `launch-runner.sh` adds these mounts when running on the DGX (`dgx` label):

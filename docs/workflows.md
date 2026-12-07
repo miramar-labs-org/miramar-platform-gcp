@@ -206,6 +206,8 @@ not run since May 2026 and wrote SSH keys to disk. Recover them from git history
 | ----------------- | ------------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
 | Repo Code Quality | `repo-quality-manual.yaml` | `workflow_dispatch`        | Run formatters/linters (shfmt, shellcheck, yamllint) in check mode; set `fix_mode=true` to auto-fix |
 | Build MLABS Runner | `build-mlabs-runner.yml` | push to `main` + `workflow_dispatch` | Build + push multi-arch `mlabs-runner` image to GHCR (`linux/amd64`, `linux/arm64`)   |
+| Runner Breakout Test | `runner-breakout-test.yaml` | `workflow_dispatch` | Try to break out of the hardened DGX runner; fails if any attempt works ([runners.md](runners.md)) |
+| Hardened Runner CI | `hardened-runner-ci.yaml` | PRs that change `dgx/hardened-runner/` | Install the hardened runner on a GitHub-hosted machine and run the break-out test in its sandbox |
 
 See [../wsl2/README.md](../wsl2/README.md),
 [../wsl2/TECHNICAL.md](../wsl2/TECHNICAL.md), and

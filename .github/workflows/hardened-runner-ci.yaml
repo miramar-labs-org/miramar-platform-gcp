@@ -1,0 +1,69 @@
+name: Hardened Runner CI
+
+# Installs the hardened runner on a throwaway GitHub-hosted arm64 machine, without registering it,
+# and runs the break-out test inside its sandbox. Uses no secrets and never touches the DGX.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - dgx/hardened-runner/**
+      - .github/workflows/hardened-runner-ci.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install without registering
+        run: sudo dgx/hardened-runner/install.sh --skip-registration
+
+      - name: The runner program starts in the sandbox
+        run: |
+          sudo install -m 0755 dgx/hardened-runner/breakout_test.py /usr/local/bin/breakout-test
+          cat > "$RUNNER_TEMP/in-sandbox" <<'EOF'
+          #!/usr/bin/env bash
+          # Run a command as the service, with the service's own sandbox.
+          set -euo pipefail
+          sudo mkdir -p /etc/systemd/system/gh-runner.service.d
+          printf '[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=%s\n' "$*" \
+            | sudo tee /etc/systemd/system/gh-runner.service.d/ci.conf >/dev/null
+          sudo systemctl daemon-reload
+          rc=0
+          sudo systemctl start gh-runner.service || rc=$?
+          id="$(systemctl show -P InvocationID gh-runner.service)"
+          sudo journalctl --sync
+          sudo journalctl -o cat "_SYSTEMD_INVOCATION_ID=$id" "INVOCATION_ID=$id" || true
+          exit "$rc"
+          EOF
+          chmod +x "$RUNNER_TEMP/in-sandbox"
+          "$RUNNER_TEMP/in-sandbox" /opt/gh-runner/bin/Runner.Listener --version
+
+      - name: The test itself notices a machine with no sandbox
+        run: |
+          if breakout-test check; then
+            echo "::error::breakout_test.py passed outside the sandbox"
+            exit 1
+          fi
+
+      - name: Nothing gets out of the sandbox
+        run: |
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test plant
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test check
+
+      - name: Installing again and uninstalling both work
+        run: |
+          sudo dgx/hardened-runner/install.sh --skip-registration
+          sudo dgx/hardened-runner/uninstall.sh
+          test ! -e /opt/gh-runner
+          test ! -e /var/lib/gh-runner
+          test ! -e /etc/systemd/system/gh-runner.service
+          if id gh-runner; then exit 1; fi
