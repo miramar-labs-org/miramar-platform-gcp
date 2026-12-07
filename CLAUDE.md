@@ -156,7 +156,7 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Build KFP arm64 Images       | `build-kfp-arm64.yaml`              | Build 13 KFP arm64 images on DGX; optional single-component rebuild  |
 | Kubeflow Deploy              | `deploy-kubeflow.yaml`              | Deploy KFP standalone; patch 13 deployments with arm64 images        |
 | Kubeflow Undeploy            | `undeploy-kubeflow.yaml`            | Remove KFP and cluster-scoped resources; clears `{MACHINE}_KFP_ACTIVE` |
-| Create Project               | `create-project.yaml`               | Create platform repo (15 types: default/kfp/ft-eval/nemo-ft-eval/sequence-classify/serving-vllm/serving-nim/serving-llm-nim/serving-trt-fp8/serving-trt-engine/serving-triton-vllm/serving-triton-trtllm/kfp-rag/kfp-eval/kfp-nemo-curator); opens blog draft PR |
+| Create Project               | `create-project.yaml`               | Create platform repo (15 types: default/kfp/ft-eval/nemo-ft-eval/sequence-classify/serving-vllm/serving-nim/serving-llm-nim/serving-trt-fp8/serving-trt-engine/serving-triton-vllm/serving-triton-trtllm/kfp-rag/kfp-eval/kfp-nemo-curator); `serving-*` types are paused and refused; opens blog draft PR |
 | Delete Project               | `delete-project.yaml`               | Permanently delete a platform repo; double-entry confirmation guard  |
 | Deploy Platform Dashboard    | `deploy-dashboard.yaml`             | Build + deploy GitHub Pages dashboard; runs hourly + on workflow_run |
 | List Blog Posts              | `list-blog-posts.yaml`              | List live posts and open draft PRs in the blog repo                  |
@@ -209,7 +209,7 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 |---|---|---|---|
 | `GKE_GATEWAY_URL` | GKE Gateway Deploy (`https://api.miramar-labs.com/v1`) | GKE Gateway Undeploy, GCP Platform Destroy | `""` |
 
-**Open WebUI backend URL org variables** (set automatically by serving project deploy/undeploy workflows):
+**Open WebUI backend URL org variables** (set by model router deploy/undeploy; the `serving-xxx` entries in these tables are paused until serving deploys run from this repo, see `docs/workflows.md`):
 
 | Variable               | Set by                        | Cleared by                             | Default |
 | ---------------------- | ----------------------------- | -------------------------------------- | ------- |

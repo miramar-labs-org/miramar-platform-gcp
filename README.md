@@ -150,13 +150,13 @@ Live templates:
 | `kfp-rag` | RAG pipeline — ingest\_documents → retrieval\_eval → generation\_eval → faithfulness\_eval → safety\_eval → deployment\_gate; Qdrant-backed, LLM-as-judge, CPU-only |
 | `kfp-eval` | Model bakeoff — load\_dataset → (serve\_model → task harnesses → teardown\_model) per candidate → judge\_and\_score → report; ranks N LLMs × M serving modes with deterministic gates + a fixed LLM-as-judge; MinIO-frozen dataset, MLflow leaderboard |
 | `kfp-nemo-curator` | NeMo Curator data-curation pipeline — extract\_text → quality\_filter → deduplication → pii\_redaction → curator\_report; CPU + GPU (RAPIDS cuDF) |
-| `serving-vllm` | vLLM + LoRA adapter serving on DGX (K3s) or GKE L4 spot — consumes the adapter bundle published by a `ft-eval` project |
-| `serving-nim` | Stock NGC NIM model serving on DGX (K3s) or GKE L4 spot |
-| `serving-llm-nim` | Multi-LLM NIM runtime — local or HuggingFace model source auto-detected; GPU protection pattern (auto-undeploy active serving project) |
-| `serving-trt-fp8` | FP8-quantized checkpoint served via vLLM (`--quantization=fp8`) on DGX (K3s) or GKE L4 spot |
-| `serving-trt-engine` | Compiled TRT-LLM engine served via `tensorrt_llm.serve` on DGX (K3s) or GKE L4 spot; per-arch engine mapping (gb10/l4) |
-| `serving-triton-vllm` | Triton Inference Server + vLLM Python backend on DGX (K3s) or GKE L4 spot; LoRA adapter support; LiteLLM `triton/model` provider |
-| `serving-triton-trtllm` | Triton Inference Server + TRT-LLM Python backend on DGX (K3s) or GKE L4 spot; GPU-arch engine baked at build time (`engine_gb10/` DGX, `engine_l4/` GKE); ~30s cold start |
+| `serving-vllm` | *(paused)* vLLM + LoRA adapter serving on DGX (K3s) or GKE L4 spot — consumes the adapter bundle published by a `ft-eval` project |
+| `serving-nim` | *(paused)* Stock NGC NIM model serving on DGX (K3s) or GKE L4 spot |
+| `serving-llm-nim` | *(paused)* Multi-LLM NIM runtime — local or HuggingFace model source auto-detected; GPU protection pattern (auto-undeploy active serving project) |
+| `serving-trt-fp8` | *(paused)* FP8-quantized checkpoint served via vLLM (`--quantization=fp8`) on DGX (K3s) or GKE L4 spot |
+| `serving-trt-engine` | *(paused)* Compiled TRT-LLM engine served via `tensorrt_llm.serve` on DGX (K3s) or GKE L4 spot; per-arch engine mapping (gb10/l4) |
+| `serving-triton-vllm` | *(paused)* Triton Inference Server + vLLM Python backend on DGX (K3s) or GKE L4 spot; LoRA adapter support; LiteLLM `triton/model` provider |
+| `serving-triton-trtllm` | *(paused)* Triton Inference Server + TRT-LLM Python backend on DGX (K3s) or GKE L4 spot; GPU-arch engine baked at build time (`engine_gb10/` DGX, `engine_l4/` GKE); ~30s cold start |
 
 Templates form a complete fine-tune → serve arc. PHI stays on DGX throughout; only approved, gate-passed model artifacts cross to GCP.
 
@@ -200,13 +200,17 @@ Full details: **[docs/nsight.md — GPU Profiling Manual](docs/nsight.md)** · [
 
 ## Model Serving
 
-After a `ft-eval` run passes the deployment gate, the adapter is published to GCS and served via vLLM on GKE:
+> **Serving deploys are paused.** Serving project repos are now config only, with no workflows or
+> secrets. Deploys return once they run from this repo.
+
+After a `ft-eval` run passes the deployment gate, the adapter is published to GCS. The target flow
+for serving it:
 
 ```
 ft-eval run PASS
   → publish-adapter.yaml  (dgx)  → gs://miramar-platform-ft-adapters/<project>/<run>/
       manifest.json               ↓
-      adapter/               deploy.yaml  (wsl2, GKE L4 spot)
+      adapter/               serving deploy (this repo)
       eval/                       ↓
       model_card.md          vLLM pod  →  OpenAI-compatible /v1/chat/completions
       smoke_test_prompts.jsonl    (stable alias: served_model_name)
@@ -218,18 +222,18 @@ ft-eval run PASS
 | -------------------------------------------------------- | ----------------------------------------- | -------------- |
 | 1 — Fine-tune + eval gate                                | `ft-eval`                                 | ✅ Implemented |
 | 1 — Publish adapter bundle to GCS                        | `publish-adapter.yaml` (in `ft-eval`)     | ✅ Implemented |
-| 2 — Serve via vLLM + LoRA adapter (DGX/GKE)             | `serving-vllm`                            | ✅ Implemented |
-| 3 — Serve via NIM (DGX/GKE)                             | `serving-nim`                             | ✅ Implemented |
-| 4 — Serve FP8-quantized checkpoint via vLLM (DGX/GKE)   | `serving-trt-fp8`                         | ✅ Implemented |
-| 5 — Serve compiled TRT-LLM engine (DGX/GKE)             | `serving-trt-engine`                      | ✅ Implemented |
+| 2 — Serve via vLLM + LoRA adapter (DGX/GKE)             | `serving-vllm`                            | ⏸ Paused      |
+| 3 — Serve via NIM (DGX/GKE)                             | `serving-nim`                             | ⏸ Paused      |
+| 4 — Serve FP8-quantized checkpoint via vLLM (DGX/GKE)   | `serving-trt-fp8`                         | ⏸ Paused      |
+| 5 — Serve compiled TRT-LLM engine (DGX/GKE)             | `serving-trt-engine`                      | ⏸ Paused      |
 | 6 — Model router service (stable `/v1` API, multi-model) | `deploy-model-router.yaml` (platform svc) | ✅ Implemented |
 | 7 — GKE Gateway API route (`https://api.miramar-labs.com/v1`) | `deploy-gke-gateway.yaml` / `undeploy-gke-gateway.yaml` | ✅ Implemented |
-| 8 — Serve via Triton + vLLM backend                      | `serving-triton-vllm`                     | ✅ Implemented |
-| 9 — Serve via Triton + TensorRT-LLM backend              | `serving-triton-trtllm`                   | ✅ Implemented |
+| 8 — Serve via Triton + vLLM backend                      | `serving-triton-vllm`                     | ⏸ Paused      |
+| 9 — Serve via Triton + TensorRT-LLM backend              | `serving-triton-trtllm`                   | ⏸ Paused      |
 | 10 — Compress model (prune → distill → quantize FP8)     | `kfp-optimize`                            | 🔜 Planned     |
 
 Key properties:
-- **Manifest gate** — `deploy.yaml` reads `manifest.json` and blocks if `eval_passed` or `safety_passed` is false
+- **Manifest gate** — a deploy must be blocked if `manifest.json` says `eval_passed` or `safety_passed` is false
 - **Stable alias** — clients use `served_model_name` (e.g. `biomistral-onc`), never raw model paths
 - **Cost control** — L4 spot GPU pool (~$0.22/hr) is expanded on deploy and torn down on undeploy; never left running
 - **PHI boundary** — training, eval, and publish all run on DGX; only approved non-PHI artifacts reach GCP
@@ -237,17 +241,6 @@ Key properties:
 ```bash
 # After gate PASS on the FT project:
 gh workflow run publish-adapter.yaml --field run_name=run-001
-
-# In the serving project:
-gh workflow run build-push.yaml
-gh workflow run deploy.yaml --field manifest_uri=gs://miramar-platform-ft-adapters/.../manifest.json
-
-# Test:
-kubectl port-forward svc/vllm 8000:8000 -n <project>
-curl http://localhost:8000/v1/models
-
-# Always undeploy when done:
-gh workflow run undeploy.yaml
 ```
 
 Full details: [docs/workflows.md — Model Serving](docs/workflows.md#model-serving-serving--projects)

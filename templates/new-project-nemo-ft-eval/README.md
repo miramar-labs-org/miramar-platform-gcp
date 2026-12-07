@@ -19,8 +19,8 @@ training backend. The pipeline evaluates the base model first, submits an async 
 job, exports the resulting checkpoint to HF PEFT format, re-evaluates, runs an LLM-as-judge
 safety pass, then gates deployment on the results.
 
-The gate contract and adapter format are identical to `ft-eval` projects — `serving-vllm`'s
-`build-push.yaml` works without modification.
+The gate contract and adapter format are identical to `ft-eval` projects — `serving-vllm`
+consumes both the same way.
 
 **DAG:**
 ```

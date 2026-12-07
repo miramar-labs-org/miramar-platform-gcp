@@ -13,31 +13,31 @@ Supports local host-path models and HuggingFace models. Exposes an OpenAI-compat
 | **Served as** | `{{SERVED_MODEL_NAME}}` |
 | **NIM image** | `nvcr.io/nim/nvidia/llm-nim:{{NIM_IMAGE_TAG}}` |
 
-## Quick start
+## Deployment
+
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
+
+After a deploy, port-forward and test:
 
 ```bash
-# 1. Deploy via GHA workflow
-gh workflow run deploy.yaml --repo miramar-labs-org/{{PROJECT_NAME}}
-
-# 2. Access the endpoint (workflow sets up port-forward internally; for local access:)
 kubectl port-forward svc/nim 8000:8000 -n {{PROJECT_NAME}}
 curl http://localhost:8000/v1/models
 curl -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"{{SERVED_MODEL_NAME}}","messages":[{"role":"user","content":"Hello"}],"max_tokens":200}'
-
-# 3. Undeploy when done to free GPU memory
-gh workflow run undeploy.yaml --repo miramar-labs-org/{{PROJECT_NAME}}
 ```
 
 ## Model source modes
 
-The deploy workflow auto-detects the mode from `model.model_path` in `serving-config.yaml`:
+`model.model_path` in `serving-config.yaml` selects the mode:
 
 | `model_path` value | Mode | Behaviour |
 |---|---|---|
 | `/absolute/path` | **local** | Mounts model dir from DGX host via hostPath; TRT-LLM engine compiled on first run (~30–60 min), cached in `~/shared/nim-cache`. **Only supported mode on DGX Spark (GB10).** |
-| `hf://org/model` or `org/model` | **hf** | NIM downloads weights from HuggingFace at startup; `HF_TOKEN` secret used if set. **Requires an NGC profile for the target GPU — not available for GB10. Do not use on DGX Spark.** |
+| `hf://org/model` or `org/model` | **hf** | NIM downloads weights from HuggingFace at startup. **Requires an NGC profile for the target GPU — not available for GB10. Do not use on DGX Spark.** |
 
 ## Configuration
 
@@ -53,7 +53,7 @@ model:
   served_model_name: "my-model" # name clients use in API requests
 ```
 
-After editing, run `deploy.yaml` again — it picks up the new values on each run.
+New values take effect on the next deploy.
 
 ## Model requirements (local mode)
 
@@ -65,8 +65,8 @@ After editing, run `deploy.yaml` again — it picks up the new values on each ru
 ## Troubleshooting
 
 **Pod stuck in `ContainerCreating`**
-The `nim-cache` hostPath at `~/shared/nim-cache` must be writable. The deploy workflow runs
-`sudo chmod 777 ~/shared/nim-cache` during preflight, but verify it exists on the DGX host.
+The `nim-cache` hostPath at `~/shared/nim-cache` must exist on the DGX host and be writable
+by the container.
 
 **Pod stuck in `Pending`**
 No GPU available. Check `kubectl describe pod -n {{PROJECT_NAME}}` for `Insufficient nvidia.com/gpu`.

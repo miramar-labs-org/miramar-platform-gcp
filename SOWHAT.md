@@ -223,7 +223,7 @@ That matters because it proves the platform factory is not locked to one model f
 
 ## Model serving
 
-The platform includes multiple serving project types.
+The platform includes multiple serving project types. Their deploys are paused while they move out of the project repos and into the platform repo.
 
 Current serving paths include:
 

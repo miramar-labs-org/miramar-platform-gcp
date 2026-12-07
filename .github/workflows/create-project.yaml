@@ -8,9 +8,8 @@ name: Create Project
 # ft-eval          — KFP v2 eval-first fine-tuning pipeline, config-driven 6-step scaffold
 # nemo-ft-eval     — NeMo Customizer fine-tuning + eval pipeline, parity with ft-eval
 # sequence-classify — KFP v2 sequence-encoder classification pipeline (BERT-style encoders; DNA/protein)
-# serving-vllm          — vLLM LoRA adapter serving on GKE (L4 spot); build-push/deploy/undeploy workflows
-# serving-triton-vllm   — Triton+vLLM LoRA adapter serving on DGX/GKE (L4 spot); Triton Python backend
-# serving-triton-trtllm — Triton+TRT-LLM compiled engine serving on DGX/GKE (L4 spot); fastest inference
+# serving-*        — config-only model serving projects (paused): no workflows or secrets in the project
+#                    repo; builds and deploys will run from this repo
 #
 # The host input sets which machine (dgx/agx) the project lives on:
 #   - controls which runner clones the repo on creation
@@ -111,15 +110,14 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      # Serving projects are paused until their deploys move into this repo (Phase C of
-      # platform-security-architecture: project repos hold no secrets or cross-repo tokens).
-      # Today's serving templates need the miramar-serving-app private key in the project repo.
+      # Serving projects are paused until their deploys run from this repo. Their templates are
+      # config only: project repos hold no workflows, secrets or cross-repo tokens for serving.
       - name: Refuse serving project types (paused)
         env:
           PROJECT_TYPE: ${{ inputs.project_type }}
         run: |
           if [[ "${PROJECT_TYPE}" == serving-* ]]; then
-            echo "::error::${PROJECT_TYPE} projects are paused: their deploy workflows need the miramar-serving-app private key inside the project repo. They return once serving deploys run from miramar-platform-gcp (docs/secrets.md)."
+            echo "::error::${PROJECT_TYPE} projects are paused until serving deploys run from miramar-platform-gcp (docs/workflows.md)."
             exit 1
           fi
 
@@ -223,8 +221,6 @@ jobs:
       # would let a leaked App key share every secret with a repo it controls. Instead it lists
       # the org secrets this template's workflows reference (`secrets.X` under
       # templates/new-project-<type>/.github) and the owner command that grants each one.
-      # Serving repos also need two other owner-only grants (notices below): the
-      # miramar-serving-app installation, and a per-repo GCP WIF binding.
       - name: List org secrets to share (owner action)
         env:
           PROJECT_NAME: ${{ env.PROJECT_NAME }}
@@ -238,22 +234,8 @@ jobs:
             echo "Template references no secrets; nothing to share."
             exit 0
           fi
-          share=()
-          for name in ${needed}; do
-            [[ "${name}" == GCP_SERVICE_ACCOUNT ]] && continue   # per-project SA, notice below
-            share+=("${name}")
-          done
-          if ((${#share[@]})); then
-            echo "::notice::Before deploying ${PROJECT_NAME}, the org owner grants it these org secrets: ${share[*]}. Run: id=\$(gh api repos/miramar-labs-org/${PROJECT_NAME} -q .id); for s in ${share[*]}; do gh api -X PUT orgs/miramar-labs-org/actions/secrets/\$s/repositories/\$id; done"
-          fi
-          if [[ "${PROJECT_TYPE}" == serving-* ]]; then
-            echo "::notice::Add ${PROJECT_NAME} to the miramar-serving-app App installation before deploying: gh api -X PUT /user/installations/\$(gh api orgs/miramar-labs-org/installations -q '.installations[]|select(.app_slug==\"miramar-serving-app\").id')/repositories/\$(gh api repos/miramar-labs-org/${PROJECT_NAME} -q .id)"
-          fi
-          # GCP_SERVICE_ACCOUNT is deliberately NOT copied: this repo's value is the platform's
-          # cluster-ops SA (container.admin + storage.admin), which project repos must never use.
-          if grep -qx 'GCP_SERVICE_ACCOUNT' <<<"${needed}"; then
-            echo "::notice::${PROJECT_NAME} deploys to GCP with its OWN least-privilege SA: add '${PROJECT_NAME}' to PROJECT_NAMES in gcp/bootstrap-miramar-platform.zsh, re-run it (creates a github-deploy-* SA WIF-bound to this repo only; name truncated to 30 chars), then: gh secret set GCP_SERVICE_ACCOUNT -R miramar-labs-org/${PROJECT_NAME} --body <that SA email>"
-          fi
+          share=$(tr '\n' ' ' <<<"${needed}")
+          echo "::notice::Before deploying ${PROJECT_NAME}, the org owner grants it these org secrets: ${share}. Run: id=\$(gh api repos/miramar-labs-org/${PROJECT_NAME} -q .id); for s in ${share}; do gh api -X PUT orgs/miramar-labs-org/actions/secrets/\$s/repositories/\$id; done"
 
       - name: Initialise repository with template
         env:
@@ -376,46 +358,6 @@ jobs:
             BADGE_2="[![Deploy to KFP](${WF}/deploy-kfp.yaml/badge.svg)](${WF}/deploy-kfp.yaml)"
             BADGE_3="[![Undeploy from KFP](${WF}/undeploy-kfp.yaml/badge.svg)](${WF}/undeploy-kfp.yaml)"
             { head -1 README.md; printf '\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-vllm" ]; then
-            BADGE_2="[![Build and Push](${WF}/build-push.yaml/badge.svg)](${WF}/build-push.yaml)"
-            BADGE_3="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_4="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}" "${BADGE_4}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-nim" ]; then
-            BADGE_2="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_3="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-llm-nim" ]; then
-            BADGE_2="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_3="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-trt-fp8" ]; then
-            BADGE_2="[![Build and Push](${WF}/build-push.yaml/badge.svg)](${WF}/build-push.yaml)"
-            BADGE_3="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_4="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}" "${BADGE_4}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-trt-engine" ]; then
-            BADGE_2="[![Build and Push](${WF}/build-push.yaml/badge.svg)](${WF}/build-push.yaml)"
-            BADGE_3="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_4="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}" "${BADGE_4}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-triton-vllm" ]; then
-            BADGE_2="[![Build and Push](${WF}/build-push.yaml/badge.svg)](${WF}/build-push.yaml)"
-            BADGE_3="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_4="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}" "${BADGE_4}"; tail -n +2 README.md; } > README.tmp
-            mv README.tmp README.md
-          elif [ "${PROJECT_TYPE}" = "serving-triton-trtllm" ]; then
-            BADGE_2="[![Build and Push](${WF}/build-push.yaml/badge.svg)](${WF}/build-push.yaml)"
-            BADGE_3="[![Deploy](${WF}/deploy.yaml/badge.svg)](${WF}/deploy.yaml)"
-            BADGE_4="[![Undeploy](${WF}/undeploy.yaml/badge.svg)](${WF}/undeploy.yaml)"
-            { head -1 README.md; printf '\n%s\n%s\n%s\n' "${BADGE_2}" "${BADGE_3}" "${BADGE_4}"; tail -n +2 README.md; } > README.tmp
             mv README.tmp README.md
           fi
 
@@ -959,61 +901,10 @@ jobs:
               echo "5. Run the **Build → \`pipeline.py\`** cell"
               echo "6. Trigger **Deploy to KFP** to compile and submit a run"
               echo "7. Prerequisites: **Kubeflow Deploy** must be running on \`${HOST}\`"
-            elif [ "${PROJECT_TYPE}" = "serving-vllm" ]; then
+            elif [[ "${PROJECT_TYPE}" == serving-* ]]; then
               echo "### Next steps"
-              echo "1. Set \`adapter.manifest_uri\` in \`serving-config.yaml\` — run \`publish-adapter.yaml\` on the FT project first"
-              echo "2. Trigger **Build and Push** with \`host=dgx\` (GHCR) or \`host=gke\` (GAR)"
-              echo "3. Trigger **Deploy** with \`host=dgx|agx\` (K3s) or \`host=gke\` (L4 spot)"
-              echo "4. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: \`gcp-platform-create.yaml\` must have run to provision \`gs://miramar-platform-ft-adapters\`"
-            elif [ "${PROJECT_TYPE}" = "serving-nim" ]; then
-              echo "### Next steps"
-              echo "1. Fill in \`serving-config.yaml\` — set \`nim.org\`, \`nim.model_name\`, \`nim.dgx_image_tag\`, \`nim.gke_image_tag\`"
-              echo "2. Trigger **Deploy** with \`host=dgx\` (K3s) or \`host=gke\` (L4 spot)"
-              echo "3. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: \`secrets.NGC_API_KEY\` must be set (org-level secret)"
-            elif [ "${PROJECT_TYPE}" = "serving-llm-nim" ]; then
-              echo "### Next steps"
-              echo "1. Verify \`serving-config.yaml\` — confirm \`model.host_path\` points to your merged model weights on DGX"
-              echo "2. Optional: run \`bash scripts/list-profiles.sh\` locally to validate NIM compatibility before deploy"
-              echo "3. Trigger **Deploy** to deploy the model as a NIM service on DGX K3s"
-              echo "4. Trigger **Undeploy** when done to free GPU memory"
-              echo ""
-              echo "Prerequisites: \`secrets.NGC_API_KEY\` must be set (org-level secret); model must be full merged weights (not LoRA adapter)"
-            elif [ "${PROJECT_TYPE}" = "serving-trt-fp8" ]; then
-              echo "### Next steps"
-              echo "1. Fill in \`serving-config.yaml\` — set \`compression.project\` and \`compression.run_id\`"
-              echo "2. For GKE: Trigger **Build and Push** to bake FP8 checkpoint into GAR image"
-              echo "3. Trigger **Deploy** with \`host=dgx|agx\` (hostPath) or \`host=gke\` (baked image)"
-              echo "4. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: FP8 checkpoint must exist at \`~/shared/huggingface-kfp/quantization/<project>/<run_id>/\`"
-            elif [ "${PROJECT_TYPE}" = "serving-trt-engine" ]; then
-              echo "### Next steps"
-              echo "1. Fill in \`serving-config.yaml\` — set \`compression.project\` and \`compression.run_id\`"
-              echo "2. For GKE: Trigger **Build and Push** to bake \`engine_l4/\` into GAR image"
-              echo "3. Trigger **Deploy** with \`host=dgx\` (engine_gb10) / \`host=agx\` (engine_sm87) / \`host=gke\` (engine_l4)"
-              echo "4. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: Compiled TRT-LLM engines must exist at \`~/shared/huggingface-kfp/engines/<project>/<run_id>/engine_<target>/\`"
-            elif [ "${PROJECT_TYPE}" = "serving-triton-vllm" ]; then
-              echo "### Next steps"
-              echo "1. Set \`adapter.ft_project\` in \`serving-config.yaml\` (leave blank for base model only)"
-              echo "2. Trigger **Build and Push** with \`host=dgx\` (GHCR) or \`host=gke\` (GAR)"
-              echo "3. Trigger **Deploy** with \`host=dgx\` (K3s) or \`host=gke\` (L4 spot)"
-              echo "4. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: GKE GPU node pool required for \`host=gke\`; adapter must be a gate-passing ft-eval run"
-            elif [ "${PROJECT_TYPE}" = "serving-triton-trtllm" ]; then
-              echo "### Next steps"
-              echo "1. Fill in \`serving-config.yaml\` — set \`compression.project\` and \`compression.run_id\`"
-              echo "2. Trigger **Build and Push** with \`host=dgx\` (engine_gb10/GHCR) or \`host=gke\` (engine_l4/GAR)"
-              echo "3. Trigger **Deploy** with \`host=dgx\` (K3s) or \`host=gke\` (L4 spot)"
-              echo "4. Trigger **Undeploy** when done to stop costs / free GPU memory"
-              echo ""
-              echo "Prerequisites: Compiled TRT-LLM engines must exist at \`~/shared/huggingface-kfp/engines/<project>/<run_id>/engine_<target>/\`"
+              echo "1. Fill in \`serving-config.yaml\`"
+              echo "2. Deploys run from \`miramar-platform-gcp\`; this repo needs no workflows or secrets"
             elif [ "${PROJECT_TYPE}" = "nemo-ft-eval" ]; then
               echo "### Next steps"
               echo "1. Edit \`config.yaml\` — set \`model.id\` (NeMo catalog), \`model.hf_id\` (HuggingFace), \`nemo.base_url\`, datasets, thresholds"

@@ -6,12 +6,10 @@
 
 ## Key files
 
-| File                       | Purpose                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| `serving-config.yaml`      | Project config — NIM org, model name, DGX image name, and image tags per host       |
-| `k8s/nim-k3s.yaml`         | K3s manifest — deployment (NIM, uses `dgx_image_name` which may include `-dgx-spark` suffix), ClusterIP service |
-| `k8s/nim.yaml`             | GKE manifest — deployment (NIM, standard L4 image using `model_name`), ClusterIP service |
-| `smoke_test_prompts.jsonl` | Prompts to run after deploy to confirm model is responding                           |
+| File                       | Purpose                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `serving-config.yaml`      | NIM org, model name, DGX image name, image tags per host |
+| `smoke_test_prompts.jsonl` | Prompts to run after a deploy to confirm the model responds |
 
 ## serving-config.yaml fields
 
@@ -28,16 +26,19 @@ nim:
 
 ## GPU cost
 
-L4 spot GPU node pool is not persistent on GKE. Expanded on every `deploy.yaml` (host=gke) run and torn down on every `undeploy.yaml` (host=gke) run. L4 spot costs ~$0.22/hr — always undeploy when done.
+On GKE, an L4 spot node pool (~$0.22/hr) exists only while a model is deployed. Always undeploy when done.
 
-On K3s (DGX), there is no node pool cost but the GPU is occupied while the pod runs. Undeploy when done to free GPU memory.
+On K3s (DGX), there is no node pool cost, but the GPU is occupied while the pod runs. Undeploy when done to free GPU memory for other workloads.
 
-## Workflows
+## Deployment
 
-| Workflow        | Inputs                          | Effect                                                            |
-| --------------- | ------------------------------- | ----------------------------------------------------------------- |
-| `deploy.yaml`   | `host` (dgx\|gke, default: dgx) | Pull NIM image from nvcr.io, deploy, run smoke tests             |
-| `undeploy.yaml` | `host` (dgx\|gke, default: dgx) | Remove deployment; GKE also restores GPU node pool               |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
+
+Never add a workflow, a GitHub App key or any other secret to this repo. Build and deploy logic
+belongs in the platform repo.
 
 ## AGX not supported
 
@@ -56,9 +57,3 @@ curl -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"{{SERVED_MODEL_NAME}}","messages":[{"role":"user","content":"Hello"}],"max_tokens":200}'
 ```
-
-## Secrets required
-
-- `secrets.NGC_API_KEY` — NGC API key for pulling from nvcr.io (org-level secret)
-- `secrets.SERVING_APP_CLIENT_ID` / `secrets.SERVING_APP_KEY` — mint a 1-hour `miramar-serving-app` App token (repo variables, platform workflow dispatch); copied into this repo by Create Project
-- `secrets.WIF_PROVIDER` / `secrets.GCP_SERVICE_ACCOUNT` — GKE auth (GKE target only)

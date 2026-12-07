@@ -6,25 +6,26 @@
 
 ## Key files
 
-| File                             | Purpose                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `serving-config.yaml`            | Project config — compression source project, run ID, vLLM settings                        |
-| `Dockerfile.serve`               | GKE image — checkpoint baked in at `/model/` at build time                                 |
-| `k8s/vllm-trt-fp8-k3s.yaml`     | K3s manifest — hostPath volume for local checkpoint, vLLM with `--quantization=fp8`        |
-| `k8s/vllm-trt-fp8.yaml`         | GKE manifest — checkpoint in image at `/model/`, L4 nodeSelector                          |
-| `smoke_test_prompts.jsonl`       | Prompts to run after deploy to confirm model is responding                                 |
+| File                       | Purpose                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `serving-config.yaml`      | Compression source project, run ID, vLLM settings |
+| `smoke_test_prompts.jsonl` | Prompts to run after a deploy to confirm the model responds |
 
 ## GPU cost
 
-L4 spot GPU node pool is not persistent on GKE. Expanded on every deploy (host=gke) run and torn down on every undeploy (host=gke) run.
+On GKE, an L4 spot node pool (~$0.22/hr) exists only while a model is deployed. Always undeploy when done.
 
-## Workflows
+On K3s (DGX/AGX), there is no node pool cost, but the GPU is occupied while the pod runs. Undeploy when done to free GPU memory for other workloads.
 
-| Workflow          | Inputs                                          | Effect                                                                  |
-| ----------------- | ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `build-push.yaml` | `run_id` (default: latest)                      | Stage FP8 checkpoint, build vLLM image with checkpoint at /model/, push to GAR |
-| `deploy.yaml`     | `host` (dgx\|agx\|gke), `run_id`, `image_tag`  | Deploy FP8-vLLM (hostPath on K3s, baked image on GKE), smoke test      |
-| `undeploy.yaml`   | `host` (dgx\|agx\|gke)                         | Remove deployment; GKE also restores GPU node pool                      |
+## Deployment
+
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
+
+Never add a workflow, a GitHub App key or any other secret to this repo. Build and deploy logic
+belongs in the platform repo.
 
 ## Model path (DGX/AGX)
 
@@ -44,8 +45,3 @@ curl -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"{{SERVED_MODEL_NAME}}","messages":[{"role":"user","content":"Hello"}],"max_tokens":200}'
 ```
-
-## Secrets required
-
-- `secrets.WIF_PROVIDER` / `secrets.GCP_SERVICE_ACCOUNT` — GCP auth
-- `secrets.SERVING_APP_CLIENT_ID` / `secrets.SERVING_APP_KEY` — mint a 1-hour `miramar-serving-app` App token (repo variables, platform workflow dispatch); copied into this repo by Create Project

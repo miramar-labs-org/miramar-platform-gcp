@@ -2,24 +2,22 @@
 
 {{DESCRIPTION}}
 
-## Workflows
+## Deployment
 
-| Workflow       | Trigger | Description                                                   |
-| -------------- | ------- | ------------------------------------------------------------- |
-| Build and Push | Manual  | Find latest gate-passing adapter, bake into image, push       |
-| Deploy         | Manual  | Deploy vLLM to target host (GKE L4 spot or K3s), smoke tests |
-| Undeploy       | Manual  | Remove deployment; GKE also tears down GPU node pool          |
+This repo holds configuration only: no workflows, images, manifests or secrets. Deploys will
+run from [miramar-platform-gcp](https://github.com/miramar-labs-org/miramar-platform-gcp),
+which reads `serving-config.yaml` from this repo. **Serving deploys are paused until those
+platform workflows exist.**
 
-## Quick start
+## Configure
 
-1. Set `adapter.ft_project` in `serving-config.yaml` — points to the ft-eval project repo
-2. Run **Build and Push** (once after ft-eval gate passes, or on `Dockerfile.serve` changes)
-3. Run **Deploy** with the image tag from step 2
-4. Port-forward and test:
-   ```bash
-   kubectl port-forward svc/vllm 8000:8000 -n {{PROJECT_NAME}}
-   curl http://localhost:8000/v1/models
-   ```
-5. Run **Undeploy** when done
+Set `adapter.ft_project` in `serving-config.yaml` to the ft-eval project repo whose adapter you want to serve.
 
-See [CLAUDE.md](CLAUDE.md) for detailed operating procedures.
+After a deploy, port-forward and test:
+
+```bash
+kubectl port-forward svc/vllm 8000:8000 -n {{PROJECT_NAME}}
+curl http://localhost:8000/v1/models
+```
+
+See [CLAUDE.md](CLAUDE.md) for details.
