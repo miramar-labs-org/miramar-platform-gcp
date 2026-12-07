@@ -23,7 +23,7 @@ scripts/
   gcp/             # Utility GCP scripts
   gha/             # GHA runner launch script
   ubuntu/          # Host setup scripts
-  security/        # scan-actions-risk.sh, repo-security-check.sh
+  security/        # scan-actions-risk.sh, repo-security-check.sh, gitleaks.sh (pinned secret scanner), install-secret-hook.sh
   dashboard/       # generate-dashboard.sh (GitHub Pages platform dashboard)
   nsight/          # export-report.sh (Nsight archive helper; ~/bin/nsight-export-report symlinks here) + gpu-bench.py
 gke/               # GKE workload manifests/values (gateway, model-router, nsight, openwebui)
@@ -167,7 +167,7 @@ Org-level variables synced from `terraform.tfvars`: `GCP_PROJECT_ID`, `GKE_CLUST
 | Build MLABS Runner           | `build-mlabs-runner.yml`            | Build + push multi-arch mlabs-runner image to GHCR                   |
 | Build Nsight APE Webhook Image | `build-nsight-ape-webhook.yml`    | Build + push multi-arch `nsight-ape-webhook` image to GHCR (mutating webhook that reconciles Nsight injection with PSS-hardened KFP pods) |
 | Repo Code Quality            | `repo-quality-manual.yaml`          | Run formatters/linters in check mode (or `fix_mode=true`)            |
-| PR Checks                    | `pr-checks.yaml`                    | Runs on every PR to `main`; fails if any workflow keeps a feature-branch `push` trigger |
+| PR Checks                    | `pr-checks.yaml`                    | Runs on every PR to `main`; fails on a feature-branch `push` trigger, a broken local doc link, a secret in the files or commits, or a failing test in `tests/` |
 | Org Traffic Report           | `org-traffic-report.yaml`           | Daily cron (13:00 UTC) + dispatch; runs `scripts/org-traffic-report.sh` (Slack traffic digest) |
 
 **Platform state repo variables** (NIM/Ollama current model + VRAM, read by dashboard):

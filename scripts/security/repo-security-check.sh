@@ -5,8 +5,8 @@
 # Read-only. Scans tracked files + history filenames; flags secrets, sensitive
 # files, Terraform state, GCP keys, Actions risks, and internal-info leakage.
 #
-# For deep secret-history scanning, gitleaks/trufflehog are the gold standard:
-#   gitleaks detect --source . --redact      (scans full git history for secrets)
+# To scan the full git history for secrets, use the pinned scanner:
+#   scripts/security/gitleaks.sh git .
 # This script is a fast first pass that needs no extra tools.
 
 [[ -d .git ]] || {

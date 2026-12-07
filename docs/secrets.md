@@ -19,6 +19,23 @@ automation, and is never long-lived when it doesn't need to be.
 | 8   | **Values that aren't secret go in variables, not secrets.**                                                                                                                                        | Keeps the secrets list down to what actually needs protecting.                                                                                                                                         |
 | 9   | **No GitHub App private key outside this repo's protected environments.**                                                                                                                          | A key in a public project repo can mint tokens from any workflow run there. This is why `serving-*` project types are paused until serving deploys run from this repo.                                 |
 
+## Secret scanning
+
+PR Checks runs a pinned gitleaks (`scripts/security/gitleaks.sh`, rules in `.gitleaks.toml`) over
+the PR's files and each of its commits, so a key added and then removed still fails. Findings are
+redacted because the logs are public. A key that reached GitHub is leaked: revoke it, then remove it.
+Put a confirmed false positive's fingerprint in `.gitleaksignore`; inline allow comments are ignored.
+
+To stop a key before it is committed, install the pre-commit hook in any local clone:
+
+```sh
+scripts/security/install-secret-hook.sh [REPO_DIR...]   # default: this repo
+```
+
+`tests/test_workflow_secrets.py` fails if a workflow job uses a secret without a protected
+environment (`gcp` or `provision`). Jobs that already did are listed in
+`tests/unprotected_secret_jobs.txt`. Remove a line when its job is fixed; never add one.
+
 ## Direction
 
 Project repos are moving to holding code and configuration only: the platform repo runs their

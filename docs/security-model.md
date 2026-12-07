@@ -182,7 +182,7 @@ Workflows that create, destroy, resize, or restore infrastructure should include
 3. Pin and checksum all downloaded CLI tools.
 4. Split cloud IAM into separate service accounts by workflow responsibility.
 5. Add GKE private networking and least-privilege node service account.
-6. ✓ Branch protection and required status checks — enabled; `pr-checks.yaml` runs on PRs.
+6. Required status checks — `main` requires a PR with one approval, and `pr-checks.yaml` runs on every PR, but its result is not yet required to merge.
 7. Add GitHub environments for apply/destroy workflows.
 8. Add signed container images with cosign.
 9. Add explicit policy for which workflows may run on self-hosted runners.
