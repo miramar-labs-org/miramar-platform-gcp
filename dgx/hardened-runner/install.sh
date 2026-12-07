@@ -83,6 +83,7 @@ curl -fsSL --retry 3 -o "$tarball" \
 echo "$SHA256  $tarball" | sha256sum --check --quiet
 install -d -m 0755 "$stage"
 tar xzf "$tarball" -C "$stage" --no-same-owner
+install -m 0644 "$HERE/resolv.conf" "$stage/resolv.conf"
 
 if ! id "$RUNNER_USER" &>/dev/null; then
   useradd --system --user-group --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin "$RUNNER_USER"

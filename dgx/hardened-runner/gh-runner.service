@@ -44,7 +44,8 @@ PrivateDevices=yes
 PrivateIPC=yes
 RemoveIPC=yes
 TemporaryFileSystem=/run:ro /dev/shm:mode=1777,nosuid,nodev
-BindReadOnlyPaths=/run/systemd/resolve
+# /etc/resolv.conf links to this path.
+BindReadOnlyPaths=/opt/gh-runner/resolv.conf:/run/systemd/resolve/stub-resolv.conf
 InaccessiblePaths=-/etc/rancher -/var/lib/rancher -/var/lib/kubelet -/var/lib/docker -/var/lib/containerd
 InaccessiblePaths=-/mnt -/media -/srv
 ProtectProc=invisible
@@ -56,10 +57,10 @@ ProtectClock=yes
 ProtectHostname=yes
 
 # Internet only. Local ports need no login (kubectl proxy on 8001 is cluster admin), so the host,
-# LAN, pod and tailnet ranges are closed. 127.0.0.53 is the DNS resolver. IPv6 is off because the
-# host's own public IPv6 address would be a way around the list.
+# LAN, pod and tailnet ranges are closed. No loopback exception, even for DNS: services on all
+# interfaces answer on every loopback address. IPv6 is off because the host's own public IPv6
+# address would be a way around the list.
 RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
-IPAddressAllow=127.0.0.53/32
 IPAddressDeny=localhost link-local multicast 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 ::/0
 
 # One job can't starve the model servers.

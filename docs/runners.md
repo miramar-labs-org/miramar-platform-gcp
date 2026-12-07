@@ -119,6 +119,7 @@ What a job gets:
   read the runner program but not change it.
 - The internet only. This machine, the LAN, the pod network and the tailnet are closed, because some
   local ports need no login: the `kubectl proxy` on `127.0.0.1:8001` is cluster admin.
+  DNS goes to public servers (`dgx/hardened-runner/resolv.conf`), because the host's resolver is local too.
 - A clean start. The runner takes one job, exits and restarts. The restart kills leftover processes
   and wipes the work folder, home folder, temp folders and runner logs.
 
