@@ -134,6 +134,9 @@ Merge the PR first, then test on main. Revert with another PR if broken.
 `pr-checks.yaml` runs automatically on every PR to `main` via a `pull_request` trigger. It currently checks:
 
 - **No feature-branch push triggers** — fails if any workflow file has a `push` trigger scoped to a non-main branch
+- **Local Markdown links** — fails if one points to a missing file
+- **No secrets** — gitleaks scans the files and every commit in the PR; see [Secret scanning](secrets.md#secret-scanning)
+- **Policy tests** — `tests/`: serving templates stay config only, the secret scan works, and workflow jobs that use a secret run in a protected environment
 
 `pull_request` triggered workflows behave differently from `workflow_dispatch` — they run from the **PR branch HEAD**, not from `main`. This means a new `pull_request` workflow added on a feature branch will run correctly on that branch's own PR, without needing to be on `main` first.
 

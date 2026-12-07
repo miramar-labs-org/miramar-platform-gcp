@@ -2,7 +2,8 @@ name: PR Checks
 
 # Runs on every PR targeting main. Fails if workflow files contain push
 # triggers scoped to feature branches — a pattern used for branch testing
-# that must be removed before merging.
+# that must be removed before merging. Also scans the PR's files and commits
+# for secrets and runs the tests in tests/.
 
 on:
   pull_request:
@@ -17,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the secret scan reads every commit in the PR
+          persist-credentials: false
 
       - name: Check for feature-branch push triggers in workflow files
         run: |
@@ -60,7 +64,17 @@ jobs:
       - name: Check local Markdown links
         run: python3 scripts/docs/check-links.py
 
-      - name: Check serving templates stay config only
+      - name: Scan files and PR commits for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          python3 -m pip install --quiet pytest==8.4.2
+          scripts/security/gitleaks.sh dir .
+          scripts/security/gitleaks.sh range "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Run policy tests (serving templates, secret scan, workflow secrets)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -m pip install --quiet pytest==8.4.2 PyYAML==6.0.3
           python3 -m pytest -q tests

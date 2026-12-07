@@ -1,0 +1,19 @@
+# Secret-scanning rules for scripts/security/gitleaks.sh (PR checks and the pre-commit hook).
+# Accept a false positive by adding its fingerprint to .gitleaksignore in a reviewed PR.
+title = "Miramar Labs"
+
+[extend]
+useDefault = true
+
+# Formats the platform uses that the gitleaks defaults have no rule for.
+[[rules]]
+id = "nvidia-api-key"
+description = "NVIDIA NGC / NIM API key"
+regex = '''\bnvapi-[A-Za-z0-9_-]{40,}'''
+keywords = ["nvapi-"]
+
+[[rules]]
+id = "langsmith-api-key"
+description = "LangSmith API key"
+regex = '''\blsv2_(?:pt|sk)_[a-f0-9]{32}_[a-f0-9]{10}\b'''
+keywords = ["lsv2_"]
