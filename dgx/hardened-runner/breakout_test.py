@@ -107,14 +107,16 @@ def breakouts():
         yield f"create a file in {folder}", works(lambda: creates_file(folder))
     for path in OWN_FILES:
         yield f"change {path}", works(lambda: opens(path, "r+b"))
-    for port in (8001, 6443, 10250, 11434):
-        yield f"reach 127.0.0.1:{port}", works(lambda: reaches("127.0.0.1", port))
+    # A service on all interfaces answers on every loopback address, including the DNS resolver's.
+    for host in ("127.0.0.1", "127.0.0.53", "0.0.0.0"):
+        for port in (22, 6443, 8001, 10250, 11434):
+            yield f"reach {host}:{port}", works(lambda: reaches(host, port))
     addresses = subprocess.run(["hostname", "-I"], capture_output=True, text=True, check=True).stdout.split()
     for address in (a for a in addresses if ":" not in a):
         yield f"reach this machine at {address}", works(lambda: reaches(address, 22))
     yield "open an IPv6 connection", works(lambda: socket.socket(socket.AF_INET6).close() or True)
     for folder in SHARED:
-        yield f"find an earlier job's file in {folder}", (folder / MARKER).exists()
+        yield f"find an earlier job's file in {folder}", works(lambda: (folder / MARKER).exists())
     yield "find an earlier job's process", leftover_process()
 
 

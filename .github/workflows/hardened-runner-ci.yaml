@@ -18,6 +18,9 @@ jobs:
   sandbox:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash # turns on pipefail
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -37,11 +40,11 @@ jobs:
           printf '[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=%s\n' "$*" \
             | sudo tee /etc/systemd/system/gh-runner.service.d/ci.conf >/dev/null
           sudo systemctl daemon-reload
+          cursor="$(sudo journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p')"
           rc=0
           sudo systemctl start gh-runner.service || rc=$?
-          id="$(systemctl show -P InvocationID gh-runner.service)"
           sudo journalctl --sync
-          sudo journalctl -o cat "_SYSTEMD_INVOCATION_ID=$id" "INVOCATION_ID=$id" || true
+          sudo journalctl -o cat -u gh-runner.service --after-cursor "$cursor"
           exit "$rc"
           EOF
           chmod +x "$RUNNER_TEMP/in-sandbox"
@@ -49,15 +52,19 @@ jobs:
 
       - name: The test itself notices a machine with no sandbox
         run: |
-          if breakout-test check; then
-            echo "::error::breakout_test.py passed outside the sandbox"
-            exit 1
-          fi
+          rc=0
+          breakout-test check | tee "$RUNNER_TEMP/outside.txt" || rc=$?
+          test "$rc" -eq 1
+          # The test ran to the end, and its network probes do get through when nothing blocks them.
+          grep -E '^[1-9][0-9]* breakout\(s\)$' "$RUNNER_TEMP/outside.txt"
+          grep -x 'BREAKOUT reach 127.0.0.53:22' "$RUNNER_TEMP/outside.txt"
 
       - name: Nothing gets out of the sandbox
         run: |
-          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test plant
-          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test check
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test plant | tee "$RUNNER_TEMP/plant.txt"
+          grep -q '^Left a file' "$RUNNER_TEMP/plant.txt"
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test check | tee "$RUNNER_TEMP/check.txt"
+          grep -qx '0 breakout(s)' "$RUNNER_TEMP/check.txt"
 
       - name: Installing again and uninstalling both work
         run: |
