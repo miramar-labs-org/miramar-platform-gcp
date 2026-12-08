@@ -28,20 +28,20 @@ workflows — the scripts in this tree are invoked by those workflows, not run b
 
 Ollama runs as a **native systemd service on the host** (not in k3s) — see [../ollama/](../ollama/).
 
-## Access the Kubernetes dashboard
+## Kubernetes dashboard
 
-`kubectl proxy` on port `8001` is managed by the systemd service in [../systemd/](../systemd/).
-It starts automatically. Open an SSH tunnel from your laptop:
+Installed but switched off. It requires a login, and its own account has no cluster-admin rights.
+To use it, run this on the DGX, with `8443` forwarded over your SSH tunnel:
 
 ```sh
-ssh -L 8001:localhost:8001 <user>@spark-79b7.local
+kubectl -n kubernetes-dashboard scale deployment kubernetes-dashboard --replicas=1
+kubectl -n kubernetes-dashboard rollout status deployment kubernetes-dashboard
+kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard 8443:443
 ```
 
-Then open:
-
-```
-http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy/
-```
+Open https://localhost:8443 and log in with a token for a service account that has only the rights
+you need (`kubectl create token <account> -n <namespace>`). Switch it off again with `--replicas=0`.
+Never turn on `--enable-skip-login` or bind the dashboard's account to `cluster-admin`.
 
 ## Reinstalling from scratch
 

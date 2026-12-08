@@ -141,46 +141,13 @@ kubectl get storageclass
 K8S_DASHBOARD_VERSION="v2.7.0"
 K8S_DASHBOARD_URL="https://raw.githubusercontent.com/kubernetes/dashboard/${K8S_DASHBOARD_VERSION}/aio/deploy/recommended.yaml"
 log "Deploying Kubernetes Dashboard ${K8S_DASHBOARD_VERSION}..."
+# Clusters installed before December 2026 have these cluster-admin grants; drop them first.
+kubectl delete clusterrolebinding kubernetes-dashboard-admin admin-user --ignore-not-found
 kubectl apply -f "${K8S_DASHBOARD_URL}"
-# Grant cluster-admin to both the dashboard SA (for skip-login) and an explicit admin-user
-kubectl apply -f - <<EOF
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: kubernetes-dashboard-admin
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: cluster-admin
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-dashboard
-    namespace: kubernetes-dashboard
----
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: admin-user
-  namespace: kubernetes-dashboard
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: admin-user
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: cluster-admin
-subjects:
-  - kind: ServiceAccount
-    name: admin-user
-    namespace: kubernetes-dashboard
-EOF
-# Enable skip-login so the dashboard can be accessed without a token
-kubectl -n kubernetes-dashboard patch deployment kubernetes-dashboard --type=json \
-  -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--enable-skip-login"}]'
-log "Dashboard deployed at port 8001 (skip-login enabled)."
-log "URL: http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy/"
+# Keep it switched off until someone needs it. Never add --enable-skip-login or bind its service
+# account to cluster-admin: together they make anything that can reach it cluster admin.
+kubectl -n kubernetes-dashboard scale deployment kubernetes-dashboard --replicas=0
+log "Dashboard installed, switched off. To use it, see dgx/k3s/README.md."
 
 log "k3s install complete."
 NODE_IP=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' \

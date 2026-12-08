@@ -16,7 +16,6 @@ Both profiles connect as user `aaron` using the MSI's own SSH key (`aaron@MSI`),
 | Service              | dgx.tlp (local) | agx.tlp (local) | Remote port |
 | -------------------- | --------------- | --------------- | ----------- |
 | MLflow               | `5000`          | `5001`          | `5000`      |
-| Kubernetes dashboard | `8001`          | `8002`          | `8001`      |
 | JupyterLab           | `8888`          | `8887`          | `8888`      |
 | Ollama               | `11434`         | `11435`         | `11434`     |
 | KFP UI               | `8080`          | `8081`          | `8080`      |
@@ -34,3 +33,5 @@ is the source of truth for what forwarding rules *should* exist, but a new row h
 update the `.tlp` files automatically. The Postgres and Nsight coordinator rows above (and
 the pre-existing Nsight UI / Open WebUI gap) still need the forwarding rule added manually
 in the Bitvise client (**Profile settings → New port forwarding rule**), then re-saved.
+Both profiles may also still carry the retired Kubernetes dashboard rule (local `8001` on the DGX,
+`8002` on the AGX). Nothing listens behind it any more, so delete it.

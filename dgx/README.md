@@ -13,11 +13,10 @@
 
 ## Systemd services
 
-Eight user services start automatically on boot (via linger) — see [systemd/](systemd/) for unit files and install instructions:
+These user services start automatically on boot (via linger) — see [systemd/](systemd/) for unit files and install instructions:
 
 | Service            | Port        | What it does                                                                                              |
 | ------------------ | ----------- | --------------------------------------------------------------------------------------------------------- |
-| `dashboard`        | `8001`      | `kubectl proxy` → k3s Kubernetes dashboard                                                                |
 | `jupyterlab`       | `8888`      | [JupyterLab](https://jupyter.org)                                                                         |
 | `mlflow-portfwd`   | `5000`      | `kubectl port-forward` → [MLflow](https://mlflow.org) (`svc/mlflow-tracking` in k3s)                      |
 | `kubeflow-portfwd` | `8080`      | `kubectl port-forward` → [Kubeflow Pipelines](https://www.kubeflow.org/) UI (`svc/ml-pipeline-ui` in k3s) |
@@ -25,11 +24,10 @@ Eight user services start automatically on boot (via linger) — see [systemd/](
 | `nemo-portfwd`     | `8082`      | `kubectl port-forward` → NeMo ingress (`nemo.test`, `nim.test`, `data-store.test`)                        |
 | `qdrant-portfwd`   | `6333/6334` | `kubectl port-forward` → [Qdrant](https://qdrant.tech) (`svc/qdrant` in k3s, REST + gRPC)                 |
 
-`dashboard` and `jupyterlab` bind to `127.0.0.1`; the port-forward services (`mlflow-portfwd`, `kubeflow-portfwd`, `kfp-api-portfwd`, `nemo-portfwd`, `qdrant-portfwd`) bind to `0.0.0.0` so the runner container can reach them. Access from your laptop via SSH tunnel:
+`jupyterlab` binds to `127.0.0.1`; the port-forward services (`mlflow-portfwd`, `kubeflow-portfwd`, `kfp-api-portfwd`, `nemo-portfwd`, `qdrant-portfwd`) bind to `0.0.0.0` so the runner container can reach them. Access from your laptop via SSH tunnel:
 
 ```sh
-ssh -L 8001:localhost:8001 \
-    -L 8888:localhost:8888 \
+ssh -L 8888:localhost:8888 \
     -L 5000:localhost:5000 \
     -L 8080:localhost:8080 \
     -L 8082:localhost:8082 \
@@ -42,7 +40,6 @@ ssh -L 8001:localhost:8001 \
 
 | Port    | Service                                 |
 | ------- | --------------------------------------- |
-| `8001`  | Kubernetes dashboard                    |
 | `8888`  | JupyterLab                              |
 | `5000`  | MLflow                                  |
 | `8080`  | Kubeflow Pipelines UI                   |

@@ -188,7 +188,6 @@ the DGX model router. See [agx.md](agx.md).
 
 | Service               | Namespace            | DGX port | AGX port      |
 | --------------------- | -------------------- | -------- | ------------- |
-| Kubernetes Dashboard  | —                    | 8001     | —             |
 | JupyterLab            | —                    | 8888     | 8887          |
 | Kubeflow Pipelines UI | `kubeflow`           | 8080     | —             |
 | KFP REST API          | `kubeflow`           | 8890     | —             |

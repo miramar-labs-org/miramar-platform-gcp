@@ -7,7 +7,6 @@ AGX Orin runs the identical set of services — see [../../agx/systemd/README.md
 | Service                     | Port        | Purpose                                                                                                                                                             |
 | --------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mlabs-runner.service`      | —           | GHA runner container — starts on boot, deregisters on stop. PATs loaded from `~/.config/systemd/user/mlabs-runner.env` (created by `install.sh`).                  |
-| `dashboard.service`         | `8001`      | `kubectl proxy` for the k3s Kubernetes dashboard                                                                                                                    |
 | `jupyterlab.service`        | `8888`      | [JupyterLab](https://jupyter.org) (pyJLab environment) — no token required                                                                                          |
 | `mlflow-portfwd.service`    | `5000`      | `kubectl port-forward` — proxies `svc/mlflow-tracking` ([MLflow](https://mlflow.org)) in the `mlflow-system` namespace                                              |
 | `kubeflow-portfwd.service`  | `8080`      | `kubectl port-forward` — proxies `svc/ml-pipeline-ui` ([Kubeflow Pipelines](https://www.kubeflow.org/)) in the `kubeflow` namespace                                 |
@@ -24,8 +23,7 @@ All port-forward services bind to `127.0.0.1` only (Nov 2026 hardening): the run
 container uses `--network host`, so loopback is enough, and nothing is exposed to the LAN/tailnet. Access from a laptop via SSH tunnel:
 
 ```sh
-ssh -L 8001:localhost:8001 \
-    -L 8888:localhost:8888 \
+ssh -L 8888:localhost:8888 \
     -L 5000:localhost:5000 \
     -L 8080:localhost:8080 \
     -L 8082:localhost:8082 \
@@ -100,12 +98,11 @@ sudo systemctl start  k3s
 sudo systemctl stop   k3s
 
 # User-level port-forward and UI services
-systemctl --user status  dashboard
-systemctl --user restart dashboard
+systemctl --user status  jupyterlab
+systemctl --user restart jupyterlab
 
 # Follow logs
 journalctl --user -u mlabs-runner -f
-journalctl --user -u dashboard -f
 journalctl --user -u jupyterlab -f
 journalctl --user -u mlflow-portfwd -f
 journalctl --user -u kubeflow-portfwd -f

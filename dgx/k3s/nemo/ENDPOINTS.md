@@ -4,8 +4,7 @@ All endpoints are reachable **from the host** directly. To reach them **from you
 
 ```bash
 # DGX Spark
-ssh -L 8001:localhost:8001 \
-    -L 8888:localhost:8888 \
+ssh -L 8888:localhost:8888 \
     -L 5000:localhost:5000 \
     -L 8080:localhost:8080 \
     -L 8082:localhost:8082 \
@@ -14,8 +13,7 @@ ssh -L 8001:localhost:8001 \
     $USER@spark-79b7.local
 
 # AGX Orin (offset ports — run alongside DGX tunnel)
-ssh -L 8002:localhost:8001 \
-    -L 8887:localhost:8888 \
+ssh -L 8887:localhost:8888 \
     -L 5001:localhost:5000 \
     -L 8081:localhost:8080 \
     -L 8083:localhost:8082 \
@@ -58,7 +56,6 @@ ssh -L 8002:localhost:8001 \
 | `nemo.test`       | 80        | 8082            | 8083            | NeMo microservices REST API                | NeMo deployed                |
 | `data-store.test` | 80        | 8082            | 8083            | HuggingFace-compatible data/model store    | NeMo deployed                |
 | `localhost:11434` | 11434     | 11434           | 11435           | Ollama (host service, GPU-accelerated)     | Ollama model loaded          |
-| `localhost:8001`  | 8001      | 8001            | 8002            | Kubernetes dashboard (via `kubectl proxy`) | k3s running                  |
 | `localhost:8888`  | 8888      | 8888            | 8887            | JupyterLab                                 | k3s running                  |
 | `localhost:5000`  | 5000      | 5000            | 5001            | MLflow Tracking UI                         | NeMo + MLflow deployed       |
 | `localhost:8080`  | 8080      | 8080            | 8081            | Kubeflow Pipelines UI                      | KFP deployed                 |
@@ -549,7 +546,6 @@ Always running via systemd on both hosts — no manual start needed.
 
 | Service                 | DGX URL                                      | AGX URL                                      |
 | ----------------------- | -------------------------------------------- | -------------------------------------------- |
-| Kubernetes dashboard    | `http://localhost:8001/...`                  | `http://localhost:8002/...`                  |
 | JupyterLab              | `http://localhost:8888/lab`                  | `http://localhost:8887/lab`                  |
 | MLflow Tracking         | `http://localhost:5000`                      | `http://localhost:5001`                      |
 | Kubeflow Pipelines UI   | `http://localhost:8080`                      | `http://localhost:8081`                      |

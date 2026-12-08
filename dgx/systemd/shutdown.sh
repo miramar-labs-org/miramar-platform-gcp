@@ -73,7 +73,7 @@ echo "=== This will stop, in order ==="
 echo "  1. mlabs-runner        (deregisters from GitHub)"
 echo "  2. openwebui-portfwd, nsight-portfwd, postgres-portfwd, qdrant-portfwd,"
 echo "     nemo-portfwd, kfp-api-portfwd, kubeflow-portfwd, mlflow-portfwd,"
-echo "     jupyterlab, dashboard   (port-forward / UI user services)"
+echo "     jupyterlab   (port-forward / UI user services)"
 echo "  3. k3s                 (system service -- terminates all pods)"
 echo "  4. ollama               (system service, if active)"
 echo "  5. sudo shutdown -h now"
@@ -97,7 +97,7 @@ run systemctl --user stop mlabs-runner
 
 # Reverse dependency order -- same list as uninstall.sh, minus mlabs-runner (stopped above first
 # so the runner deregisters before its dependencies, e.g. kubectl/helm reachability, go away).
-USER_SERVICES=(openwebui-portfwd nsight-portfwd postgres-portfwd qdrant-portfwd nemo-portfwd kfp-api-portfwd kubeflow-portfwd mlflow-portfwd jupyterlab dashboard)
+USER_SERVICES=(openwebui-portfwd nsight-portfwd postgres-portfwd qdrant-portfwd nemo-portfwd kfp-api-portfwd kubeflow-portfwd mlflow-portfwd jupyterlab)
 for svc in "${USER_SERVICES[@]}"; do
   run systemctl --user stop "${svc}"
 done

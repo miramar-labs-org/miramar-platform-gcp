@@ -11,7 +11,7 @@ so only two of the units below are enabled:
 | `mlabs-runner.service` | GHA self-hosted runner, label `agx`          |
 | `jupyterlab.service`   | Convenience notebook env                     |
 
-`dashboard`, `kubeflow-portfwd`, `kfp-api-portfwd` and `nsight-portfwd` were
+`kubeflow-portfwd`, `kfp-api-portfwd` and `nsight-portfwd` were
 disabled on 2026-09-07 (`systemctl --user disable --now`); the remaining
 port-forward units were never enabled here. They all forward to k3s Services
 that no longer exist. Ollama itself is a **system** service on the host, not one
@@ -23,7 +23,6 @@ stack is ever restored. The full catalogue:
 | Service                    | Host port   | Purpose                                                                     |
 | -------------------------- | ----------- | --------------------------------------------------------------------------- |
 | `mlabs-runner.service`     | —           | GHA runner container (persistent across reboots; PATs from `mlabs-runner.env`) |
-| `dashboard.service`        | `8001`      | `kubectl proxy` for the Kubernetes dashboard                                |
 | `jupyterlab.service`       | `8888`      | JupyterLab (pyJLab environment)                                             |
 | `mlflow-portfwd.service`   | `5000`      | `kubectl port-forward svc/mlflow-tracking` (`mlflow-system`)                |
 | `kubeflow-portfwd.service` | `8080`      | `kubectl port-forward svc/ml-pipeline-ui` (`kubeflow`)                      |
@@ -39,8 +38,7 @@ stack is ever restored. The full catalogue:
 AGX services use offset local ports to allow the DGX and AGX tunnels to run simultaneously:
 
 ```sh
-ssh -L 8002:localhost:8001 \
-    -L 8887:localhost:8888 \
+ssh -L 8887:localhost:8888 \
     -L 5001:localhost:5000 \
     -L 8081:localhost:8080 \
     -L 8891:localhost:8890 \
@@ -57,7 +55,6 @@ ssh -L 8002:localhost:8001 \
 
 | Local port | Service URL                                                                                                              |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `8002`     | http://localhost:8002/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy/ — K8s dashboard |
 | `8887`     | http://localhost:8887 — JupyterLab                                                                                       |
 | `5001`     | http://localhost:5001 — MLflow                                                                                           |
 | `8081`     | http://localhost:8081 — KFP UI                                                                                           |
