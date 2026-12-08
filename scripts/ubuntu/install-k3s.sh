@@ -137,17 +137,16 @@ kubectl get storageclass
 # from the {MACHINE}_HOST_IP org variable, substituted at deploy time. That is
 # the same way the model router already reaches the AGX.
 
-# ---- Kubernetes Dashboard ----
-K8S_DASHBOARD_VERSION="v2.7.0"
-K8S_DASHBOARD_URL="https://raw.githubusercontent.com/kubernetes/dashboard/${K8S_DASHBOARD_VERSION}/aio/deploy/recommended.yaml"
-log "Deploying Kubernetes Dashboard ${K8S_DASHBOARD_VERSION}..."
-# Clusters installed before December 2026 have these cluster-admin grants; drop them first.
-kubectl delete clusterrolebinding kubernetes-dashboard-admin admin-user --ignore-not-found
-kubectl apply -f "${K8S_DASHBOARD_URL}"
-# Keep it switched off until someone needs it. Never add --enable-skip-login or bind its service
-# account to cluster-admin: together they make anything that can reach it cluster admin.
-kubectl -n kubernetes-dashboard scale deployment kubernetes-dashboard --replicas=0
-log "Dashboard installed, switched off. To use it, see dgx/k3s/README.md."
+# ---- Headlamp (Kubernetes web UI) ----
+# Headlamp replaced the archived Kubernetes Dashboard, which older clusters still have along with
+# its cluster-admin grants.
+log "Removing the retired Kubernetes Dashboard, if present..."
+kubectl delete clusterrolebinding kubernetes-dashboard-admin admin-user kubernetes-dashboard --ignore-not-found
+kubectl delete clusterrole kubernetes-dashboard --ignore-not-found
+kubectl delete namespace kubernetes-dashboard --ignore-not-found
+log "Installing Headlamp, switched off..."
+kubectl apply -f "${REPO_ROOT}/dgx/k3s/headlamp.yaml"
+log "To use Headlamp, see dgx/k3s/README.md."
 
 log "k3s install complete."
 NODE_IP=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' \
