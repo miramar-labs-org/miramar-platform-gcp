@@ -156,16 +156,16 @@ jobs:
       # ── Step 1: Install k3s (SSH to host — needs systemd) ────────────────────
       - name: Install k3s on host
         run: |
-          # install-k3s.sh references dgx/k3s/nvidia-device-plugin.yaml via REPO_ROOT.
-          # SCP both files into a temp dir on the host and point REPO_ROOT there.
+          # install-k3s.sh applies manifests from dgx/k3s/ via REPO_ROOT.
+          # SCP the files into a temp dir on the host and point REPO_ROOT there.
           ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" "mkdir -p /tmp/k3s-bootstrap/dgx/k3s"
           scp -o StrictHostKeyChecking=accept-new \
             scripts/ubuntu/install-k3s.sh \
             "${HOST_USER}@${HOST_IP}:/tmp/k3s-bootstrap/install-k3s.sh"
           scp -o StrictHostKeyChecking=accept-new \
-            dgx/k3s/nvidia-device-plugin.yaml \
-            "${HOST_USER}@${HOST_IP}:/tmp/k3s-bootstrap/dgx/k3s/nvidia-device-plugin.yaml"
+            dgx/k3s/nvidia-device-plugin.yaml dgx/k3s/headlamp.yaml \
+            "${HOST_USER}@${HOST_IP}:/tmp/k3s-bootstrap/dgx/k3s/"
           ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" \
             "REPO_ROOT=/tmp/k3s-bootstrap bash /tmp/k3s-bootstrap/install-k3s.sh"
@@ -523,7 +523,7 @@ jobs:
             echo "| k3s | ✅ |"
             echo "| NVIDIA device plugin | ✅ |"
             echo "| nginx-ingress | ✅ |"
-            echo "| Kubernetes Dashboard | ✅ installed, switched off |"
+            echo "| Headlamp | ✅ installed, switched off |"
             echo "| NeMo Microservices | $(nemo_status) |"
             echo "| MLflow | $(mlflow_status) |"
             echo "| Qdrant | $(qdrant_status) |"
