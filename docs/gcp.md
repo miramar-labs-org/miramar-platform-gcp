@@ -44,12 +44,13 @@ Resources:
 Expected provider condition:
 
 ```text
-attribute.repository_owner=='miramar-labs-org'
+assertion.repository == 'miramar-labs-org/miramar-platform-gcp' && assertion.environment == 'gcp' && assertion.ref == 'refs/heads/main'
 ```
 
 Expected service account principals — **one per repository, never the whole org**
-(need-to-know, Nov 2026 incident). The provider condition above is only a coarse gate;
-the service account binding is what decides which repos can act as it:
+(need-to-know, Nov 2026 incident). Bootstrap resets the provider condition above if it has
+drifted, and adds a `main`-only clause for each repo in `PROJECT_NAMES`. The service account
+binding then decides which repos can act as it:
 
 ```text
 principal://iam.googleapis.com/projects/808481995423/locations/global/workloadIdentityPools/github-actions/subject/repo:miramar-labs-org/miramar-platform-gcp:environment:gcp
