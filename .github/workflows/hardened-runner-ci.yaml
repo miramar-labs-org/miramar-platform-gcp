@@ -1,0 +1,76 @@
+name: Hardened Runner CI
+
+# Installs the hardened runner on a throwaway GitHub-hosted arm64 machine, without registering it,
+# and runs the break-out test inside its sandbox. Uses no secrets and never touches the DGX.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - dgx/hardened-runner/**
+      - .github/workflows/hardened-runner-ci.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash # turns on pipefail
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install without registering
+        run: sudo dgx/hardened-runner/install.sh --skip-registration
+
+      - name: The runner program starts in the sandbox
+        run: |
+          sudo install -m 0755 dgx/hardened-runner/breakout_test.py /usr/local/bin/breakout-test
+          cat > "$RUNNER_TEMP/in-sandbox" <<'EOF'
+          #!/usr/bin/env bash
+          # Run a command as the service, with the service's own sandbox.
+          set -euo pipefail
+          sudo mkdir -p /etc/systemd/system/gh-runner.service.d
+          printf '[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=%s\n' "$*" \
+            | sudo tee /etc/systemd/system/gh-runner.service.d/ci.conf >/dev/null
+          sudo systemctl daemon-reload
+          cursor="$(sudo journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p')"
+          rc=0
+          sudo systemctl start gh-runner.service || rc=$?
+          sudo journalctl --sync
+          sudo journalctl -o cat -u gh-runner.service --after-cursor "$cursor"
+          exit "$rc"
+          EOF
+          chmod +x "$RUNNER_TEMP/in-sandbox"
+          "$RUNNER_TEMP/in-sandbox" /opt/gh-runner/bin/Runner.Listener --version
+
+      - name: The test itself notices a machine with no sandbox
+        run: |
+          rc=0
+          breakout-test check | tee "$RUNNER_TEMP/outside.txt" || rc=$?
+          test "$rc" -eq 1
+          # The test ran to the end, and its network probes do get through when nothing blocks them.
+          grep -E '^[1-9][0-9]* breakout\(s\)$' "$RUNNER_TEMP/outside.txt"
+          grep -x 'BREAKOUT reach 127.0.0.53:22' "$RUNNER_TEMP/outside.txt"
+
+      - name: Nothing gets out of the sandbox
+        run: |
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test plant | tee "$RUNNER_TEMP/plant.txt"
+          grep -q '^Left a file' "$RUNNER_TEMP/plant.txt"
+          "$RUNNER_TEMP/in-sandbox" /usr/local/bin/breakout-test check | tee "$RUNNER_TEMP/check.txt"
+          grep -qx '0 breakout(s)' "$RUNNER_TEMP/check.txt"
+
+      - name: Installing again and uninstalling both work
+        run: |
+          sudo dgx/hardened-runner/install.sh --skip-registration
+          sudo dgx/hardened-runner/uninstall.sh
+          test ! -e /opt/gh-runner
+          test ! -e /var/lib/gh-runner
+          test ! -e /etc/systemd/system/gh-runner.service
+          if id gh-runner; then exit 1; fi

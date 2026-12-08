@@ -1,0 +1,36 @@
+name: Runner Breakout Test
+
+# Runs on the hardened DGX runner and tries to break out of it. Fails if any attempt works.
+# The runner restarts between the two jobs, so the second must find nothing the first left.
+# See docs/runners.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-breakout-test
+
+jobs:
+  plant:
+    runs-on: dgx-hardened-test
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Leave files and a process behind
+        run: python3 dgx/hardened-runner/breakout_test.py plant
+
+  check:
+    needs: plant
+    runs-on: dgx-hardened-test
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Try to break out
+        run: python3 dgx/hardened-runner/breakout_test.py check

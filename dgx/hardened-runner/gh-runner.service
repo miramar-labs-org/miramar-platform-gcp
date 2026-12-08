@@ -1,0 +1,71 @@
+# Hardened GitHub Actions runner. Installed by install.sh; see docs/runners.md.
+[Unit]
+Description=Hardened GitHub Actions runner (one job per start)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=gh-runner
+Group=gh-runner
+UMask=0077
+StateDirectory=gh-runner
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/gh-runner
+Environment=HOME=/var/lib/gh-runner/home
+
+# One job per start: systemd kills what the job left running, and the next start wipes its files.
+# "+" runs the wipe as root, so a job can't block it with odd permissions.
+ExecStartPre=+/usr/bin/find /var/lib/gh-runner -xdev -mindepth 1 -delete
+ExecStartPre=/usr/bin/mkdir home _diag _work
+ExecStart=/opt/gh-runner/bin/Runner.Listener run --once
+Restart=always
+RestartSec=5
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=60
+
+# No way to gain privileges.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Read-only system; no home folders, host sockets (Docker, containerd, D-Bus) or cluster files.
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+RemoveIPC=yes
+TemporaryFileSystem=/run:ro /dev/shm:mode=1777,nosuid,nodev
+# /etc/resolv.conf links to this path.
+BindReadOnlyPaths=/opt/gh-runner/resolv.conf:/run/systemd/resolve/stub-resolv.conf
+InaccessiblePaths=-/etc/rancher -/var/lib/rancher -/var/lib/kubelet -/var/lib/docker -/var/lib/containerd
+InaccessiblePaths=-/mnt -/media -/srv
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+
+# Internet only. Local ports need no login (kubectl proxy on 8001 is cluster admin), so the host,
+# LAN, pod and tailnet ranges are closed. No loopback exception, even for DNS: services on all
+# interfaces answer on every loopback address. IPv6 is off because the host's own public IPv6
+# address would be a way around the list.
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 ::/0
+
+# One job can't starve the model servers.
+MemoryMax=16G
+TasksMax=4096
+
+[Install]
+WantedBy=multi-user.target
