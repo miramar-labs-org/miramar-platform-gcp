@@ -77,8 +77,8 @@ jobs:
           ssh -o StrictHostKeyChecking=accept-new \
             "${HOST_USER}@${HOST_IP}" "mkdir -p /tmp/k3s-install/dgx/k3s"
           scp -o StrictHostKeyChecking=accept-new \
-            dgx/k3s/nvidia-device-plugin.yaml \
-            "${HOST_USER}@${HOST_IP}:/tmp/k3s-install/dgx/k3s/nvidia-device-plugin.yaml"
+            dgx/k3s/nvidia-device-plugin.yaml dgx/k3s/headlamp.yaml \
+            "${HOST_USER}@${HOST_IP}:/tmp/k3s-install/dgx/k3s/"
 
       - name: Install k3s on host
         run: |

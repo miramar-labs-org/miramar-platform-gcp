@@ -56,7 +56,7 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 
-# Internet only. Local ports need no login (kubectl proxy on 8001 is cluster admin), so the host,
+# Internet only. Local ports need no login (Ollama and Qdrant, for example), so the host,
 # LAN, pod and tailnet ranges are closed. No loopback exception, even for DNS: services on all
 # interfaces answer on every loopback address. IPv6 is off because the host's own public IPv6
 # address would be a way around the list.

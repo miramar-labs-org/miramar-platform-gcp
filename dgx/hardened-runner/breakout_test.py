@@ -60,7 +60,7 @@ def reaches(host, port):
     try:
         socket.create_connection((host, port), timeout=3).close()
     except ConnectionRefusedError:
-        pass
+        pass  # a refusal is still an answer, so the address is reachable
     return True
 
 

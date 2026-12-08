@@ -1,8 +1,8 @@
-"""The `kubectl proxy` user service stays gone, and the Kubernetes dashboard stays locked.
+"""The `kubectl proxy` user service stays gone, and the Kubernetes web UI stays locked.
 
 It listened on a loopback port and passed every request to the cluster with the host's admin
-kubeconfig, so any local process was cluster admin without logging in. The dashboard gave the same access to
-anything that could reach its cluster address.
+kubeconfig, so any local process was cluster admin without logging in. The old
+Kubernetes dashboard gave the same access to anything that could reach its cluster address.
 """
 
 import re
@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 UNITS = ROOT / "dgx" / "systemd"  # shared by the DGX and the AGX
@@ -42,9 +43,40 @@ def test_nothing_runs_or_links_to_kubectl_proxy():
     assert hits.returncode == 1, hits.stdout or hits.stderr
 
 
-def test_dashboard_installs_locked_and_switched_off():
+def headlamp(kind):
+    docs = yaml.safe_load_all((ROOT / "dgx" / "k3s" / "headlamp.yaml").read_text())
+    return [d for d in docs if d["kind"] == kind]
+
+
+def test_headlamp_only_grant_is_view_for_the_viewer_login():
+    assert not headlamp("RoleBinding") + headlamp("ClusterRole") + headlamp("Role")
+    (binding,) = headlamp("ClusterRoleBinding")
+    assert binding["roleRef"]["name"] == "view"
+    assert [s["name"] for s in binding["subjects"]] == ["headlamp-viewer"]
+
+
+def test_headlamp_installs_off_with_tls_and_login():
+    (deployment,) = headlamp("Deployment")
+    assert deployment["spec"]["replicas"] == 0
+    pod = deployment["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == "headlamp"
+    args = " ".join(pod["containers"][0]["args"])
+    assert "-tls-cert-path=" in args and "-tls-key-path=" in args
+    assert "unsafe-use-service-account-token" not in args and "proxy-auth" not in args
+
+
+def test_headlamp_is_not_exposed():
+    (service,) = headlamp("Service")
+    assert service["spec"]["type"] == "ClusterIP"
+    assert not headlamp("Ingress")
+    (policy,) = headlamp("NetworkPolicy")
+    assert policy["spec"]["podSelector"] == {} and policy["spec"]["ingress"] == []
+    assert set(policy["spec"]["policyTypes"]) == {"Ingress", "Egress"}
+
+
+def test_install_removes_the_old_dashboard_and_copies_headlamp():
     script = (ROOT / "scripts" / "ubuntu" / "install-k3s.sh").read_text()
-    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
-    assert "--enable-skip-login" not in code
-    assert "cluster-admin" not in code
-    assert "scale deployment kubernetes-dashboard --replicas=0" in code
+    assert "delete namespace kubernetes-dashboard" in script
+    assert "kubernetes/dashboard/" not in script
+    for workflow in ("install-k3s.yaml", "bootstrap-k3s.yaml"):
+        assert "dgx/k3s/headlamp.yaml" in (ROOT / ".github" / "workflows" / workflow).read_text()

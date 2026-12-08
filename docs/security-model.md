@@ -117,7 +117,7 @@ To audit: `grep -rl x-access-token ~/git-miramar-labs-org/*/.git/config`.
 
 ### Local network
 
-Local AI services should default to private/local reachability. Access to UIs such as MLflow, Kubernetes Dashboard, NeMo, NIM, or Ollama should use one of:
+Local AI services should default to private/local reachability. Access to UIs such as MLflow, Headlamp, NeMo, NIM, or Ollama should use one of:
 
 - SSH tunnel.
 - Tailscale/WireGuard/VPN-style private network.
