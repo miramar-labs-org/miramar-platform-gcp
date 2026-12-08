@@ -218,13 +218,41 @@ ensure_wif_pool() {
     --display-name="GitHub Actions"
 }
 
+# What the provider accepts: platform-repo jobs on main in the GitHub environment `gcp`
+# (required reviewer), plus main-branch jobs of repos listed in PROJECT_NAMES. Never the whole
+# org (Nov 2026 incident). The service account bindings below narrow this further.
+wif_attribute_condition() {
+  local app
+  local cond="assertion.repository == '${GITHUB_OWNER}/${PLATFORM_REPO}' && assertion.environment == 'gcp' && assertion.ref == 'refs/heads/main'"
+  (( ${#PROJECT_NAMES} )) && cond="(${cond})"
+  for app in "${PROJECT_NAMES[@]}"; do
+    cond+=" || (assertion.repository == '${GITHUB_OWNER}/${app}' && assertion.ref == 'refs/heads/main')"
+  done
+  print -r -- "$cond"
+}
+
 ensure_wif_provider() {
+  local want have
+  want="$(wif_attribute_condition)"
+
   if gcloud --quiet iam workload-identity-pools providers describe "$WIF_PROVIDER_ID" \
       --project "$PROJECT_ID" \
       --location="global" \
       --workload-identity-pool="$WIF_POOL_ID" >/dev/null 2>&1; then
     log "Workload Identity Provider already exists: ${WIF_PROVIDER_ID}"
-    return 0
+    have="$(gcloud --quiet iam workload-identity-pools providers describe "$WIF_PROVIDER_ID" \
+      --project "$PROJECT_ID" \
+      --location="global" \
+      --workload-identity-pool="$WIF_POOL_ID" \
+      --format='value(attributeCondition)')"
+    [[ "$have" == "$want" ]] && return 0
+    log "Resetting provider condition (was: ${have})"
+    gcloud --quiet iam workload-identity-pools providers update-oidc "$WIF_PROVIDER_ID" \
+      --project="$PROJECT_ID" \
+      --location="global" \
+      --workload-identity-pool="$WIF_POOL_ID" \
+      --attribute-condition="$want"
+    return
   fi
 
   log "Creating GitHub OIDC provider: ${WIF_PROVIDER_ID}"
@@ -236,7 +264,7 @@ ensure_wif_provider() {
     --display-name="GitHub OIDC" \
     --issuer-uri="https://token.actions.githubusercontent.com" \
     --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner,attribute.ref=assertion.ref" \
-    --attribute-condition="assertion.repository_owner == '${GITHUB_OWNER}'"
+    --attribute-condition="$want"
 }
 
 ensure_service_account() {
