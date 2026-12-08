@@ -4,6 +4,7 @@
 #   1. HTML in repo descriptions / variables is escaped (public Pages page — stored XSS).
 #   2. Numeric variables cannot run code via bash arithmetic (x='OUTPUT[$(cmd)]'; $((x))).
 #   3. PROJECT_HOST is allowlisted (it lands in a class attribute).
+#   4. The page is read-only unless --show-actions is passed: no workflow links, forms or scripts.
 # Runs offline: a stub `gh` on PATH returns hostile values.
 set -euo pipefail
 
@@ -54,5 +55,23 @@ check "description rendered escaped" 'grep -q "&lt;script&gt;alert(1)" "$work/ou
 check "no raw <svg> from model variable" '! grep -q "<svg onload" "$work/out.html"'
 check "no attribute breakout from PROJECT_HOST" '! grep -q "onmouseover" "$work/out.html"'
 check "no raw tags from generic variables" '! grep -q "<i>x</i>" "$work/out.html"'
+
+PATH="$work/bin:$PATH" GH_TOKEN=fake \
+  bash "$here/generate-dashboard.sh" --org x --output "$work/actions.html" --show-actions >/dev/null 2>&1 \
+  || {
+    echo "FAIL: generator exited non-zero with --show-actions"
+    exit 1
+  }
+check "default page links to no workflow" '! grep -q "actions/workflows" "$work/out.html"'
+check "default page has no buttons, forms or scripts" '! grep -qiE "<(button|form|input|script)" "$work/out.html"'
+for wf in deploy-dashboard create-project delete-project; do
+  check "--show-actions links to $wf" 'grep -q "actions/workflows/$wf.yaml" "$work/actions.html"'
+done
+check "published page never uses --show-actions" \
+  '! grep -q -e "--show-actions" "$here/../../.github/workflows/deploy-dashboard.yaml"'
+for page in out actions; do
+  check "$page.html has a heading for every column" \
+    '[[ $(grep -o "<th>" "$work/$page.html" | wc -l) -eq $(grep -o "<td>" "$work/$page.html" | wc -l) ]]'
+done
 
 exit "$fail"

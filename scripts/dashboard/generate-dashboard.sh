@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Generate a self-contained dashboard.html listing all public Miramar platform repos.
-# Usage: GH_TOKEN=<token> [GH_ADMIN_TOKEN=<token>] bash generate-dashboard.sh --org <org> --output <path>
+# Usage: GH_TOKEN=<token> [GH_ADMIN_TOKEN=<token>] bash generate-dashboard.sh --org <org> --output <path> [--show-actions]
+#
+# The page is read-only by default: it has no links to workflows that change anything.
+# --show-actions adds the Refresh, New Project and Delete links. Use it only for a local copy,
+# never for the published page.
 #
 # GH_TOKEN          — GITHUB_TOKEN; used for org repo listing (read:public_repo)
 # GH_ADMIN_TOKEN    — optional; defaults to GH_TOKEN (the workflow's 1-hour App token)
@@ -9,6 +13,7 @@ set -euo pipefail
 
 ORG=""
 OUTPUT=""
+SHOW_ACTIONS=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -19,6 +24,10 @@ while [[ $# -gt 0 ]]; do
     --output)
       OUTPUT="$2"
       shift 2
+      ;;
+    --show-actions)
+      SHOW_ACTIONS=true
+      shift
       ;;
     *)
       echo "Unknown arg: $1" >&2
@@ -151,6 +160,10 @@ while IFS= read -r repo_json; do
   jl_url="http://localhost:${jl_port}/lab/tree/${jl_path}"
   jl_html="<a href=\"${jl_url}\" class=\"jl-link\" title=\"${jl_url}\">&#x1F9EA; Open</a>"
 
+  delete_html=""
+  [[ "$SHOW_ACTIONS" == true ]] && delete_html="  <td><a class=\"del-btn\" href=\"https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/delete-project.yaml\" target=\"_blank\" rel=\"noopener\" title=\"Delete ${name}: run Delete Project in Actions\">&#x1F5D1;</a></td>
+"
+
   ROWS+="<tr>
   <td><a href=\"${url}\" target=\"_blank\">${name}</a></td>
   <td><span class=\"badge badge-${type}\">${type}</span></td>
@@ -159,8 +172,7 @@ while IFS= read -r repo_json; do
   <td>${serving_html}</td>
   <td>${jl_html}</td>
   <td>${results_html}</td>
-  <td><a class=\"del-btn\" href=\"https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/delete-project.yaml\" target=\"_blank\" rel=\"noopener\" title=\"Delete ${name}: run Delete Project in Actions\">&#x1F5D1;</a></td>
-</tr>
+${delete_html}</tr>
 "
 done < <(echo "$REPOS_JSON" | jq -c '
   sort_by(
@@ -311,6 +323,13 @@ else
   GKE_GAR_HTML='<span class="ps-inactive">none</span>'
 fi
 
+ACTION_LINKS=""
+ACTION_HEADER=""
+if [[ "$SHOW_ACTIONS" == true ]]; then
+  ACTION_LINKS="<a class=\"btn-refresh\" href=\"https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/deploy-dashboard.yaml\" target=\"_blank\" rel=\"noopener\">&#x21BB; Refresh</a><a class=\"btn-new-project\" href=\"https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/create-project.yaml\" target=\"_blank\" rel=\"noopener\">+ New Project</a>"
+  ACTION_HEADER="<th></th>"
+fi
+
 # Active/inactive badge HTML (link only on active state)
 DGX_NEMO_BADGE=$([ "$DGX_NEMO_ACTIVE" = "true" ] && echo '<span class="ps-active">ACTIVE</span>' || echo '<span class="ps-inactive">INACTIVE</span>')
 DGX_KFP_BADGE=$([ "$DGX_KFP_ACTIVE" = "true" ] && echo '<a href="http://localhost:8080/#/pipelines" class="ps-active">ACTIVE</a>' || echo '<span class="ps-inactive">INACTIVE</span>')
@@ -454,7 +473,7 @@ cat >"$OUTPUT" <<HTMLEOF
 </head>
 <body>
 <h1>Miramar AI Platform Projects <span class="count">(${REPO_COUNT})</span></h1>
-<p class="subtitle"><span>Platform Status and Public repos in <a href="https://github.com/${ORG}">${ORG}</a> tagged <code>miramar-project</code>. (Refreshed hourly)</span><span style="display:flex;gap:0.5rem;align-items:center"><a class="btn-refresh" href="https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/deploy-dashboard.yaml" target="_blank" rel="noopener">&#x21BB; Refresh</a><a class="btn-new-project" href="https://github.com/${ORG}/miramar-platform-gcp/actions/workflows/create-project.yaml" target="_blank" rel="noopener">+ New Project</a><a href="https://github.com/${ORG}/miramar-platform-gcp" class="machine-label">PLATFORM REPO</a></span></p>
+<p class="subtitle"><span>Platform Status and Public repos in <a href="https://github.com/${ORG}">${ORG}</a> tagged <code>miramar-project</code>. (Refreshed hourly)</span><span style="display:flex;gap:0.5rem;align-items:center">${ACTION_LINKS}<a href="https://github.com/${ORG}/miramar-platform-gcp" class="machine-label">PLATFORM REPO</a></span></p>
 <div class="machine-section">
   <div class="machine-label">DGX Spark</div>
   <div class="platform-status">
@@ -580,7 +599,7 @@ cat >"$OUTPUT" <<HTMLEOF
     <th>Serving</th>
     <th>JupyterLab</th>
     <th>Results</th>
-    <th></th>
+    ${ACTION_HEADER}
   </tr>
 </thead>
 <tbody>
