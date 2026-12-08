@@ -43,7 +43,7 @@ wsl2/              # WSL2 host config and bootstrap scripts
   TECHNICAL.md        # Source of truth for template builds, lifecycle, on-demand SSH, and troubleshooting
 win/               # Windows SSH tunnel profiles (Bitvise)
   README.md           # How to import and use the tunnel profiles
-  dgx.tlp            # Bitvise profile: DGX Spark tunnels (ports 8001/8080/8082/8888/5000/8890/11434/6333/6334/8889/13001/8084/5432)
+  dgx.tlp            # Bitvise profile: DGX Spark tunnels (ports 8080/8082/8888/5000/8890/11434/6333/6334/8889/13001/8084/5432)
   agx.tlp            # Bitvise profile: AGX Orin tunnels (+1 offset ports)
 
 docs/              # Architecture and runbooks
@@ -286,7 +286,7 @@ To bump the runner version, update `RUNNER_VERSION` in `mlabs-runner/Dockerfile`
 
 ## Local AI stack (DGX)
 
-**The DGX and AGX are not symmetric.** The DGX Spark runs the eleven systemd
+**The DGX and AGX are not symmetric.** The DGX Spark runs the ten systemd
 user services below on boot (via linger). The **AGX Orin runs only three** —
 `mlabs-runner`, `jupyterlab`, and host-native Ollama — because it has no k3s and
 is an Ollama-only secondary model runner. Everything else was torn down on
@@ -297,7 +297,6 @@ See `dgx/systemd/` and `agx/systemd/`.
 | Service             | Host port   | Purpose                                                                      |
 | ------------------- | ----------- | ---------------------------------------------------------------------------- |
 | `mlabs-runner`      | —           | GHA runner container (persistent across reboots; PATs from `mlabs-runner.env`) |
-| `dashboard`         | `8001`      | `kubectl proxy` for the Kubernetes dashboard                                 |
 | `jupyterlab`        | `8888`      | JupyterLab in the pyJLab Python environment                                  |
 | `mlflow-portfwd`    | `5000`      | `kubectl port-forward svc/mlflow-tracking`                                   |
 | `kubeflow-portfwd`  | `8080`      | `kubectl port-forward svc/ml-pipeline-ui`                                    |
@@ -312,7 +311,6 @@ See `dgx/systemd/` and `agx/systemd/`.
 
 | Service            | DGX local port | AGX local port      |
 | ------------------ | -------------- | ------------------- |
-| K8s dashboard      | `8001`         | `8002` (dead)       |
 | JupyterLab         | `8888`         | `8887` (live)       |
 | MLflow             | `5000`         | `5001` (dead)       |
 | KFP UI             | `8080`         | `8081` (dead)       |
@@ -328,7 +326,7 @@ See `dgx/systemd/` and `agx/systemd/`.
 
 ```sh
 # DGX Spark (spark-79b7.local)
-ssh -L 8001:localhost:8001 -L 8888:localhost:8888 -L 5000:localhost:5000 \
+ssh -L 8888:localhost:8888 -L 5000:localhost:5000 \
     -L 8080:localhost:8080 -L 8082:localhost:8082 -L 8890:localhost:8890 \
     -L 11434:localhost:11434 -L 6333:localhost:6333 -L 6334:localhost:6334 \
     -L 5432:localhost:5432 \

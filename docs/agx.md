@@ -26,7 +26,7 @@ which is the whole reason the k3s stack was removed.
 Ollama listens on `0.0.0.0:11434`, so the DGX reaches it directly over the LAN.
 
 Disabled on 2026-09-07 because their backing services no longer exist:
-`dashboard`, `kubeflow-portfwd`, `kfp-api-portfwd`, `nsight-portfwd`.
+`kubeflow-portfwd`, `kfp-api-portfwd`, `nsight-portfwd`.
 
 ## Access
 
@@ -41,7 +41,7 @@ ssh -L 11435:localhost:11434 \
 | `11435`    | `11434`  | Ollama API |
 | `8887`     | `8888`   | JupyterLab |
 
-The other offset ports (`8002`, `5001`, `8081`, `8083`, `8891`, `6335`, `6336`,
+The other offset ports (`5001`, `8081`, `8083`, `8891`, `6335`, `6336`,
 `8892`, `13002`, `8085`) forwarded k3s services that are gone. They are still
 listed in `win/agx.tlp` for a future restore; they will simply fail to connect.
 

@@ -21,8 +21,7 @@ to be on the host.
 ## Access
 
 ```sh
-ssh -L 8001:localhost:8001 \
-    -L 8888:localhost:8888 \
+ssh -L 8888:localhost:8888 \
     -L 5000:localhost:5000 \
     -L 8080:localhost:8080 \
     -L 8082:localhost:8082 \
@@ -38,7 +37,6 @@ ssh -L 8001:localhost:8001 \
 
 | Local port | Service                                 |
 | ---------- | --------------------------------------- |
-| `8001`     | Kubernetes dashboard proxy              |
 | `8888`     | JupyterLab                              |
 | `5000`     | MLflow                                  |
 | `8080`     | Kubeflow Pipelines UI                   |

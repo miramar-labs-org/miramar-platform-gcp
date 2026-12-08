@@ -182,7 +182,6 @@ Each machine needs its own local port offset so multiple Bitvise tunnels can run
 
 | Service       | DGX   | AGX      | DGX2 (suggested) |
 | ------------- | ----- | -------- | ---------------- |
-| K8s dashboard | 8001  | 8002 †   | 8003             |
 | JupyterLab    | 8888  | 8887     | 8886             |
 | MLflow        | 5000  | 5001 †   | 5002             |
 | KFP UI        | 8080  | 8081 †   | 8079             |

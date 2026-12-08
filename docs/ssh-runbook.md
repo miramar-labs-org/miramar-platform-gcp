@@ -153,7 +153,6 @@ Create one Bitvise SSH profile per machine. The SSH connection for both profiles
 
 | Listen interface | Port    | Destination host | Port    | Comment       |
 | ---------------- | ------- | ---------------- | ------- | ------------- |
-| `127.0.0.1`      | `8001`  | `127.0.0.1`      | `8001`  | K8s dashboard |
 | `127.0.0.1`      | `8888`  | `127.0.0.1`      | `8888`  | JupyterLab    |
 | `127.0.0.1`      | `5000`  | `127.0.0.1`      | `5000`  | MLflow        |
 | `127.0.0.1`      | `8080`  | `127.0.0.1`      | `8080`  | KFP UI        |
@@ -171,7 +170,6 @@ Local ports are offset so both profiles can run simultaneously without conflicts
 
 | Listen interface | Port    | Destination host | Port    | Comment       |
 | ---------------- | ------- | ---------------- | ------- | ------------- |
-| `127.0.0.1`      | `8002`  | `127.0.0.1`      | `8001`  | K8s dashboard |
 | `127.0.0.1`      | `8887`  | `127.0.0.1`      | `8888`  | JupyterLab    |
 | `127.0.0.1`      | `5001`  | `127.0.0.1`      | `5000`  | MLflow        |
 | `127.0.0.1`      | `8081`  | `127.0.0.1`      | `8080`  | KFP UI        |

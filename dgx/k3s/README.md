@@ -28,21 +28,6 @@ workflows — the scripts in this tree are invoked by those workflows, not run b
 
 Ollama runs as a **native systemd service on the host** (not in k3s) — see [../ollama/](../ollama/).
 
-## Access the Kubernetes dashboard
-
-`kubectl proxy` on port `8001` is managed by the systemd service in [../systemd/](../systemd/).
-It starts automatically. Open an SSH tunnel from your laptop:
-
-```sh
-ssh -L 8001:localhost:8001 <user>@spark-79b7.local
-```
-
-Then open:
-
-```
-http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy/
-```
-
 ## Reinstalling from scratch
 
 Run the **K3s Uninstall** workflow, then **K3s Install** (or **K3s Bootstrap** to also

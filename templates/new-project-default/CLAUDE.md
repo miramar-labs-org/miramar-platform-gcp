@@ -15,7 +15,7 @@ Click the **Open in JupyterLab** badge in the README (requires SSH tunnel). The 
 ### DGX Spark
 
 ```sh
-ssh -L 8001:localhost:8001 -L 8888:localhost:8888 -L 5000:localhost:5000 \
+ssh -L 8888:localhost:8888 -L 5000:localhost:5000 \
     -L 8080:localhost:8080 -L 8082:localhost:8082 -L 8890:localhost:8890 \
     -L 11434:localhost:11434 -L 6333:localhost:6333 \
     -L 8889:localhost:8889 -L 8084:localhost:8084 aaron@spark-79b7.local

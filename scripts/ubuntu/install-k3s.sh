@@ -179,8 +179,7 @@ EOF
 # Enable skip-login so the dashboard can be accessed without a token
 kubectl -n kubernetes-dashboard patch deployment kubernetes-dashboard --type=json \
   -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--enable-skip-login"}]'
-log "Dashboard deployed at port 8001 (skip-login enabled)."
-log "URL: http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy/"
+log "Dashboard deployed (skip-login enabled)."
 
 log "k3s install complete."
 NODE_IP=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' \

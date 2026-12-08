@@ -254,8 +254,7 @@ DGX Spark runs the local AI stack: [k3s](https://k3s.io/), [NeMo Microservices](
 Common tunnel:
 
 ```sh
-ssh -L 8001:localhost:8001 \
-    -L 8888:localhost:8888 \
+ssh -L 8888:localhost:8888 \
     -L 5000:localhost:5000 \
     -L 8080:localhost:8080 \
     -L 11434:localhost:11434 \

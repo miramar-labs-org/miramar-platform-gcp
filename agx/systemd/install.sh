@@ -8,8 +8,8 @@ DGX_SYSTEMD="$(cd "${SCRIPT_DIR}/../../dgx/systemd" && pwd)"
 DEST="$HOME/.config/systemd/user"
 # k3s is managed by its own systemd service (k3s.service, installed by install-k3s.sh).
 # Port-forward services declare After=k3s.service so they start in the right order.
-# AGX runs the same eleven services as DGX; unit files are shared from dgx/systemd/.
-SERVICES=(mlabs-runner dashboard jupyterlab mlflow-portfwd kubeflow-portfwd kfp-api-portfwd nemo-portfwd qdrant-portfwd postgres-portfwd nsight-portfwd openwebui-portfwd)
+# AGX runs the same ten services as DGX; unit files are shared from dgx/systemd/.
+SERVICES=(mlabs-runner jupyterlab mlflow-portfwd kubeflow-portfwd kfp-api-portfwd nemo-portfwd qdrant-portfwd postgres-portfwd nsight-portfwd openwebui-portfwd)
 
 mkdir -p "$DEST"
 
