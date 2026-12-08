@@ -28,20 +28,25 @@ workflows — the scripts in this tree are invoked by those workflows, not run b
 
 Ollama runs as a **native systemd service on the host** (not in k3s) — see [../ollama/](../ollama/).
 
-## Kubernetes dashboard
+## Headlamp (Kubernetes web UI)
 
-Installed but switched off. It requires a login, and its own account has no cluster-admin rights.
-To use it, run this on the DGX, with `8443` forwarded over your SSH tunnel:
+[Headlamp](https://headlamp.dev/) is installed but switched off. To use it, run this on the DGX:
 
 ```sh
-kubectl -n kubernetes-dashboard scale deployment kubernetes-dashboard --replicas=1
-kubectl -n kubernetes-dashboard rollout status deployment kubernetes-dashboard
-kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard 8443:443
+dgx/k3s/headlamp.sh
 ```
 
-Open https://localhost:8443 and log in with a token for a service account that has only the rights
-you need (`kubectl create token <account> -n <namespace>`). Switch it off again with `--replicas=0`.
-Never turn on `--enable-skip-login` or bind the dashboard's account to `cluster-admin`.
+It prints an address for your Tailscale network and a login token that lasts one hour. Press Ctrl-C
+to switch Headlamp off again.
+
+- **View-only:** the login has Kubernetes' built-in `view` role, so it can't change anything or read
+  secrets. It also can't list nodes or custom resource definitions, so those pages stay empty.
+- **Admin:** `headlamp.sh --admin` creates a cluster-admin account and deletes it when the script
+  ends, which also kills its token. If the script is killed outright, the next run deletes it.
+- **Network:** there is no ingress, and a network policy blocks every pod from reaching Headlamp. It
+  listens on port 8444 of the Tailscale address only, with a Tailscale TLS certificate.
+
+Never bind the `headlamp` account to a role: Headlamp should act only with the rights of whoever logs in.
 
 ## Reinstalling from scratch
 
