@@ -1,7 +1,8 @@
-"""The `kubectl proxy` user service stays gone.
+"""The `kubectl proxy` user service stays gone, and the Kubernetes dashboard stays locked.
 
 It listened on a loopback port and passed every request to the cluster with the host's admin
-kubeconfig, so any local process was cluster admin without logging in.
+kubeconfig, so any local process was cluster admin without logging in. The dashboard gave the same access to
+anything that could reach its cluster address.
 """
 
 import re
@@ -39,3 +40,11 @@ def test_nothing_runs_or_links_to_kubectl_proxy():
         cwd=ROOT, capture_output=True, text=True,
     )
     assert hits.returncode == 1, hits.stdout or hits.stderr
+
+
+def test_dashboard_installs_locked_and_switched_off():
+    script = (ROOT / "scripts" / "ubuntu" / "install-k3s.sh").read_text()
+    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+    assert "--enable-skip-login" not in code
+    assert "cluster-admin" not in code
+    assert "scale deployment kubernetes-dashboard --replicas=0" in code

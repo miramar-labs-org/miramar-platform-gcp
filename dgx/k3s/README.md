@@ -28,6 +28,21 @@ workflows — the scripts in this tree are invoked by those workflows, not run b
 
 Ollama runs as a **native systemd service on the host** (not in k3s) — see [../ollama/](../ollama/).
 
+## Kubernetes dashboard
+
+Installed but switched off. It requires a login, and its own account has no cluster-admin rights.
+To use it, run this on the DGX, with `8443` forwarded over your SSH tunnel:
+
+```sh
+kubectl -n kubernetes-dashboard scale deployment kubernetes-dashboard --replicas=1
+kubectl -n kubernetes-dashboard rollout status deployment kubernetes-dashboard
+kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard 8443:443
+```
+
+Open https://localhost:8443 and log in with a token for a service account that has only the rights
+you need (`kubectl create token <account> -n <namespace>`). Switch it off again with `--replicas=0`.
+Never turn on `--enable-skip-login` or bind the dashboard's account to `cluster-admin`.
+
 ## Reinstalling from scratch
 
 Run the **K3s Uninstall** workflow, then **K3s Install** (or **K3s Bootstrap** to also

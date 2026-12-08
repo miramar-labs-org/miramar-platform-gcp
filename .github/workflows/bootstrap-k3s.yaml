@@ -523,7 +523,7 @@ jobs:
             echo "| k3s | ✅ |"
             echo "| NVIDIA device plugin | ✅ |"
             echo "| nginx-ingress | ✅ |"
-            echo "| Kubernetes Dashboard | ✅ |"
+            echo "| Kubernetes Dashboard | ✅ installed, switched off |"
             echo "| NeMo Microservices | $(nemo_status) |"
             echo "| MLflow | $(mlflow_status) |"
             echo "| Qdrant | $(qdrant_status) |"
